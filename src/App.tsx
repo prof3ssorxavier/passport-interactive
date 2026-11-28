@@ -40,7 +40,7 @@ export function App() {
   };
 
   return (
-    <main className="relative h-dvh w-screen overflow-hidden bg-[#9B9A96]">
+    <main className="relative h-dvh w-screen overflow-hidden bg-[#1B1815]">
       <PassportScene
         language={language}
         currentPage={currentPage}

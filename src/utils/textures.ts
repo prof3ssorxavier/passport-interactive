@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { I18N, type Language } from '@/constants/i18n';
-import { COLORS, ISSUE_DATE, PASSPORT_ID } from '@/constants/tokens';
+import { COLORS, PASSPORT_ID } from '@/constants/tokens';
 import type { DualSignatures, PassportTextures } from '@/types/passport';
 import { assetUrl } from '@/utils/assetUrl';
 
@@ -35,6 +35,363 @@ function loadImage(url: string): Promise<HTMLImageElement | null> {
     img.onerror = () => resolve(null);
     img.src = url;
   });
+}
+
+/**
+ * Checks `public/pages/<name>.png` for user-designed custom artwork (Figma/Canva/Photoshop).
+ * Returns the loaded image if present, or null to fall back cleanly to built-in pages.
+ */
+function loadCustomPage(name: string): Promise<HTMLImageElement | null> {
+  return loadImage(assetUrl(`pages/${name}.png`));
+}
+
+/**
+ * Builds PBR maps (metalness, roughness, clearcoat, normal) from a user-supplied custom `cover.png`
+ * by automatically detecting warm gold-foil pixels so custom covers still gleam in 3D!
+ */
+function buildCustomCoverTextures(customCoverImg: HTMLImageElement): {
+  coverFront: THREE.CanvasTexture;
+  coverMetalness: THREE.CanvasTexture;
+  coverRoughness: THREE.CanvasTexture;
+  coverNormal: THREE.CanvasTexture;
+  coverClearcoat: THREE.CanvasTexture;
+} {
+  const [canvas, ctx] = createCanvas();
+  ctx.drawImage(customCoverImg, 0, 0, TEX_WIDTH, TEX_HEIGHT);
+
+  const [, smallCtx] = createCanvas(512, 728);
+  smallCtx.drawImage(customCoverImg, 0, 0, 512, 728);
+  const src = smallCtx.getImageData(0, 0, 512, 728).data;
+
+  const [metalC, metalCtx] = createCanvas(512, 728);
+  const [roughC, roughCtx] = createCanvas(512, 728);
+  const [clearC, clearCtx] = createCanvas(512, 728);
+  const [bumpC, bumpCtx] = createCanvas(512, 728);
+
+  const metalData = metalCtx.createImageData(512, 728);
+  const roughData = roughCtx.createImageData(512, 728);
+  const clearData = clearCtx.createImageData(512, 728);
+  const bumpData = bumpCtx.createImageData(512, 728);
+
+  let seed = 42069;
+  const rand = () => {
+    seed = (seed * 1664525 + 1013904223) % 4294967296;
+    return seed / 4294967296;
+  };
+
+  for (let i = 0; i < src.length; i += 4) {
+    const r = src[i] ?? 0;
+    const g = src[i + 1] ?? 0;
+    const b = src[i + 2] ?? 0;
+
+    // Detect warm metallic gold pixels (high R & G, noticeably lower B)
+    const isGold = r > 155 && g > 120 && r - b > 55 && g - b > 30;
+    const grain = (rand() - 0.5) * 36;
+
+    const m = isGold ? 185 : 18;
+    const ro = isGold ? 52 : 196;
+    const cl = isGold ? 245 : 22;
+    const bp = isGold ? 40 : Math.max(0, Math.min(255, Math.round(128 + grain)));
+
+    metalData.data[i] = metalData.data[i + 1] = metalData.data[i + 2] = m;
+    metalData.data[i + 3] = 255;
+
+    roughData.data[i] = roughData.data[i + 1] = roughData.data[i + 2] = ro;
+    roughData.data[i + 3] = 255;
+
+    clearData.data[i] = clearData.data[i + 1] = clearData.data[i + 2] = cl;
+    clearData.data[i + 3] = 255;
+
+    bumpData.data[i] = bumpData.data[i + 1] = bumpData.data[i + 2] = bp;
+    bumpData.data[i + 3] = 255;
+  }
+
+  metalCtx.putImageData(metalData, 0, 0);
+  roughCtx.putImageData(roughData, 0, 0);
+  clearCtx.putImageData(clearData, 0, 0);
+  bumpCtx.putImageData(bumpData, 0, 0);
+
+  return {
+    coverFront: toTexture(canvas, true),
+    coverMetalness: toTexture(metalC, false),
+    coverRoughness: toTexture(roughC, false),
+    coverNormal: heightCanvasToNormalTexture(bumpC, 1.9),
+    coverClearcoat: toTexture(clearC, false),
+  };
+}
+
+function customImageToPageTexture(
+  img: HTMLImageElement,
+  spineOnLeft: boolean,
+): THREE.CanvasTexture {
+  const [canvas, ctx] = createCanvas();
+  drawWarmPaperSubstrate(ctx, spineOnLeft);
+  ctx.save();
+  ctx.globalCompositeOperation = 'multiply';
+  ctx.drawImage(img, 0, 0, TEX_WIDTH, TEX_HEIGHT);
+  ctx.restore();
+  return toTexture(canvas, true);
+}
+
+/**
+ * Draws a warm matte archival cotton-paper substrate + subtle spine gutter shadow
+ * so white-background Figma exports blend organically as real physical passport paper!
+ */
+function drawWarmPaperSubstrate(ctx: CanvasRenderingContext2D, spineOnLeft: boolean): void {
+  ctx.fillStyle = COLORS.paperCream;
+  ctx.fillRect(0, 0, TEX_WIDTH, TEX_HEIGHT);
+
+  const gutterW = 165;
+  const g0 = spineOnLeft ? 0 : TEX_WIDTH;
+  const g1 = spineOnLeft ? gutterW : TEX_WIDTH - gutterW;
+  const grad = ctx.createLinearGradient(g0, 0, g1, 0);
+  grad.addColorStop(0, 'rgba(34, 24, 18, 0.22)');
+  grad.addColorStop(0.28, 'rgba(34, 24, 18, 0.08)');
+  grad.addColorStop(1, 'rgba(34, 24, 18, 0)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(spineOnLeft ? 0 : TEX_WIDTH - gutterW, 0, gutterW, TEX_HEIGHT);
+}
+
+/**
+ * Builds a razor-sharp 1280×1818 diplomatic burgundy leather cover matching the user's Figma cover
+ * (`PASSPORT` + high-res gold coat of arms + `Republic of Tangerines` + gold biometric chip).
+ */
+function buildFigmaBurgundyCoverTextures(goldCoatImg: HTMLImageElement | null): {
+  coverFront: THREE.CanvasTexture;
+  coverMetalness: THREE.CanvasTexture;
+  coverRoughness: THREE.CanvasTexture;
+  coverNormal: THREE.CanvasTexture;
+  coverClearcoat: THREE.CanvasTexture;
+} {
+  const [canvas, ctx] = createCanvas();
+  const [metalCanvas, metalCtx] = createCanvas();
+  const [roughCanvas, roughCtx] = createCanvas();
+  const [bumpCanvas, bumpCtx] = createCanvas();
+  const [clearcoatCanvas, clearcoatCtx] = createCanvas();
+
+  // Rich diplomatic burgundy leather base (#5E1B29)
+  ctx.fillStyle = COLORS.leatherNavy;
+  ctx.fillRect(0, 0, TEX_WIDTH, TEX_HEIGHT);
+
+  const vignette = ctx.createRadialGradient(
+    TEX_WIDTH * 0.5,
+    TEX_HEIGHT * 0.45,
+    TEX_WIDTH * 0.14,
+    TEX_WIDTH * 0.5,
+    TEX_HEIGHT * 0.5,
+    TEX_HEIGHT * 0.78,
+  );
+  vignette.addColorStop(0, 'rgba(255, 255, 255, 0.04)');
+  vignette.addColorStop(1, 'rgba(20, 4, 8, 0.34)');
+  ctx.fillStyle = vignette;
+  ctx.fillRect(0, 0, TEX_WIDTH, TEX_HEIGHT);
+
+  const spineCrease = ctx.createLinearGradient(0, 0, 86, 0);
+  spineCrease.addColorStop(0, 'rgba(0,0,0,0.34)');
+  spineCrease.addColorStop(0.45, 'rgba(255,255,255,0.04)');
+  spineCrease.addColorStop(0.72, 'rgba(0,0,0,0.16)');
+  spineCrease.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = spineCrease;
+  ctx.fillRect(0, 0, 86, TEX_HEIGHT);
+
+  metalCtx.fillStyle = '#121212';
+  metalCtx.fillRect(0, 0, TEX_WIDTH, TEX_HEIGHT);
+  roughCtx.fillStyle = '#c4c4c4';
+  roughCtx.fillRect(0, 0, TEX_WIDTH, TEX_HEIGHT);
+  bumpCtx.fillStyle = '#808080';
+  bumpCtx.fillRect(0, 0, TEX_WIDTH, TEX_HEIGHT);
+  clearcoatCtx.fillStyle = '#161616';
+  clearcoatCtx.fillRect(0, 0, TEX_WIDTH, TEX_HEIGHT);
+
+  let seed = 42069;
+  const rand = () => {
+    seed = (seed * 1664525 + 1013904223) % 4294967296;
+    return seed / 4294967296;
+  };
+  for (let i = 0; i < 20000; i += 1) {
+    const x = rand() * TEX_WIDTH;
+    const y = rand() * TEX_HEIGHT;
+    const r = 1.2 + rand() * 2.6;
+    const bright = rand() > 0.48;
+    ctx.fillStyle = bright ? 'rgba(255,235,235,0.022)' : 'rgba(18,2,6,0.075)';
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.fill();
+
+    bumpCtx.fillStyle = bright ? 'rgba(225,225,225,0.28)' : 'rgba(35,35,35,0.28)';
+    bumpCtx.beginPath();
+    bumpCtx.arc(x, y, r * 1.15, 0, Math.PI * 2);
+    bumpCtx.fill();
+  }
+  bumpCtx.fillStyle = '#383838';
+  bumpCtx.fillRect(50, 0, 12, TEX_HEIGHT);
+
+  const goldGrad = ctx.createLinearGradient(160, 120, TEX_WIDTH - 160, TEX_HEIGHT - 120);
+  goldGrad.addColorStop(0, '#FCE595');
+  goldGrad.addColorStop(0.45, '#DFB642');
+  goldGrad.addColorStop(0.75, '#F5DB82');
+  goldGrad.addColorStop(1, '#C59A2C');
+
+  const drawFoil = (
+    target: CanvasRenderingContext2D,
+    style: string | CanvasGradient,
+    mode: 'color' | 'metal' | 'rough' | 'bump',
+  ) => {
+    target.save();
+    target.fillStyle = style;
+    target.strokeStyle = style;
+    target.textAlign = 'center';
+
+    // Top "PASSPORT" matching Figma serif layout
+    target.font = '500 112px "Cormorant Garamond", Georgia, serif';
+    target.fillText('PASSPORT', TEX_WIDTH / 2 + 12, 232);
+
+    // High-res Gold Coat of Arms centered
+    if (goldCoatImg) {
+      const cw = 720;
+      const ch = Math.round(cw * (goldCoatImg.naturalHeight / Math.max(1, goldCoatImg.naturalWidth)));
+      const cx = TEX_WIDTH / 2 - cw / 2 + 12;
+      const cy = 280;
+      if (mode === 'color') {
+        target.drawImage(goldCoatImg, cx, cy, cw, ch);
+      } else {
+        const [mc, mCtx] = createCanvas(cw, ch);
+        mCtx.drawImage(goldCoatImg, 0, 0, cw, ch);
+        mCtx.globalCompositeOperation = 'source-in';
+        mCtx.fillStyle = typeof style === 'string' ? style : '#ffffff';
+        mCtx.fillRect(0, 0, cw, ch);
+        target.drawImage(mc, cx, cy);
+      }
+    }
+
+    // "Republic of / Tangerines" matching Figma layout
+    target.font = '500 108px "Cormorant Garamond", Georgia, serif';
+    target.fillText('Republic of', TEX_WIDTH / 2 + 12, 1335);
+    target.fillText('Tangerines', TEX_WIDTH / 2 + 12, 1458);
+
+    // Solid gold biometric e-passport chip at bottom
+    const chipX = TEX_WIDTH / 2 + 12;
+    const chipY = 1648;
+    const chipW = 196;
+    const chipH = 114;
+    target.fillRect(chipX - chipW / 2, chipY - chipH / 2, chipW, chipH);
+    if (mode === 'color') {
+      target.strokeStyle = COLORS.leatherNavy;
+      target.lineWidth = 6;
+      target.beginPath();
+      target.moveTo(chipX - chipW / 2, chipY);
+      target.lineTo(chipX - 24, chipY);
+      target.moveTo(chipX + 24, chipY);
+      target.lineTo(chipX + chipW / 2, chipY);
+      target.stroke();
+      target.beginPath();
+      target.arc(chipX, chipY, 24, 0, Math.PI * 2);
+      target.stroke();
+    }
+    target.restore();
+  };
+
+  drawFoil(ctx, goldGrad, 'color');
+  drawFoil(metalCtx, '#bcbbbb', 'metal');
+  drawFoil(roughCtx, '#303030', 'rough');
+  drawFoil(bumpCtx, '#242424', 'bump');
+  drawFoil(clearcoatCtx, '#f5f5f5', 'metal');
+
+  const [, smallBumpCtx] = createCanvas(512, 728);
+  smallBumpCtx.drawImage(bumpCanvas, 0, 0, 512, 728);
+
+  return {
+    coverFront: toTexture(canvas, true),
+    coverMetalness: toTexture(metalCanvas, false),
+    coverRoughness: toTexture(roughCanvas, false),
+    coverNormal: heightCanvasToNormalTexture(smallBumpCtx.canvas, 2.0),
+    coverClearcoat: toTexture(clearcoatCanvas, false),
+  };
+}
+
+/**
+ * Inside Front Cover endpaper showcasing the Official Flag & Coat of Arms motto.
+ */
+function buildFlagEndpaper(
+  flagImg: HTMLImageElement | null,
+  goldCoatImg: HTMLImageElement | null,
+): THREE.CanvasTexture {
+  const [canvas, ctx] = createCanvas();
+  ctx.fillStyle = COLORS.leatherNavy;
+  ctx.fillRect(0, 0, TEX_WIDTH, TEX_HEIGHT);
+
+  // Fine gold guilloché border
+  ctx.strokeStyle = 'rgba(212, 175, 55, 0.35)';
+  ctx.lineWidth = 2.5;
+  drawRoundedRect(ctx, 68, 68, TEX_WIDTH - 136, TEX_HEIGHT - 136, 28);
+  ctx.stroke();
+
+  if (flagImg) {
+    const fw = 840;
+    const fh = 560;
+    const fx = (TEX_WIDTH - fw) / 2;
+    const fy = 460;
+    ctx.save();
+    ctx.shadowColor = 'rgba(0,0,0,0.45)';
+    ctx.shadowBlur = 32;
+    ctx.shadowOffsetY = 14;
+    ctx.drawImage(flagImg, fx, fy, fw, fh);
+    ctx.restore();
+    ctx.strokeStyle = 'rgba(212, 175, 55, 0.65)';
+    ctx.lineWidth = 3;
+    ctx.strokeRect(fx, fy, fw, fh);
+  }
+
+  if (goldCoatImg) {
+    ctx.save();
+    ctx.globalAlpha = 0.14;
+    ctx.drawImage(goldCoatImg, TEX_WIDTH / 2 - 220, 1080, 440, 590);
+    ctx.restore();
+  }
+
+  ctx.fillStyle = '#E8C868';
+  ctx.textAlign = 'center';
+  ctx.font = '500 44px "Cormorant Garamond", Georgia, serif';
+  ctx.fillText('REPUBLIC OF TANGERINES', TEX_WIDTH / 2, 260);
+  ctx.font = 'italic 30px "Cormorant Garamond", Georgia, serif';
+  ctx.fillStyle = 'rgba(245, 223, 137, 0.85)';
+  ctx.fillText('Dulcedo in Unitate, Vigor in Libertate', TEX_WIDTH / 2, 326);
+  ctx.font = '500 22px "IBM Plex Mono", monospace';
+  ctx.fillText(`EST. AUGUST 6, 2026  •  ${PASSPORT_ID}`, TEX_WIDTH / 2, TEX_HEIGHT - 150);
+
+  return toTexture(canvas, true);
+}
+
+/**
+ * Archival Cotton-Paper Page showcasing the Full-Color Coat of Arms opposite Page 04 (Para Vida).
+ */
+function buildFullColorCrestPage(colorCoatImg: HTMLImageElement | null): THREE.CanvasTexture {
+  const [canvas, ctx] = createCanvas();
+  drawWarmPaperSubstrate(ctx, false);
+
+  ctx.strokeStyle = 'rgba(94, 27, 41, 0.28)';
+  ctx.lineWidth = 2.5;
+  drawRoundedRect(ctx, 76, 76, TEX_WIDTH - 152, TEX_HEIGHT - 152, 18);
+  ctx.stroke();
+
+  if (colorCoatImg) {
+    const cw = 820;
+    const ch = Math.round(cw * (colorCoatImg.naturalHeight / Math.max(1, colorCoatImg.naturalWidth)));
+    ctx.save();
+    ctx.globalCompositeOperation = 'multiply';
+    ctx.drawImage(colorCoatImg, (TEX_WIDTH - cw) / 2, (TEX_HEIGHT - ch) / 2 - 40, cw, ch);
+    ctx.restore();
+  }
+
+  ctx.fillStyle = COLORS.leatherNavy;
+  ctx.textAlign = 'center';
+  ctx.font = '600 32px "Cormorant Garamond", Georgia, serif';
+  ctx.fillText('REPUBLIC OF TANGERINES', TEX_WIDTH / 2, TEX_HEIGHT - 210);
+  ctx.fillStyle = COLORS.inkMuted;
+  ctx.font = '500 20px "IBM Plex Mono", monospace';
+  ctx.fillText('DULCEDO IN UNITATE, VIGOR IN LIBERTATE', TEX_WIDTH / 2, TEX_HEIGHT - 160);
+
+  return toTexture(canvas, true);
 }
 
 function drawRoundedRect(
@@ -181,194 +538,9 @@ function buildPaperNormalTexture(): THREE.CanvasTexture {
   return heightCanvasToNormalTexture(canvas, 1.35, [3, 4]);
 }
 
-function drawBiometricChip(
-  ctx: CanvasRenderingContext2D,
-  cx: number,
-  cy: number,
-  style: string | CanvasGradient,
-): void {
-  ctx.save();
-  ctx.strokeStyle = style;
-  ctx.fillStyle = style;
-  ctx.lineWidth = 5;
-  const w = 108;
-  const h = 64;
-  ctx.strokeRect(cx - w / 2, cy - h / 2, w, h);
-  ctx.beginPath();
-  ctx.moveTo(cx - w / 2, cy);
-  ctx.lineTo(cx - 18, cy);
-  ctx.moveTo(cx + 18, cy);
-  ctx.lineTo(cx + w / 2, cy);
-  ctx.stroke();
-  ctx.beginPath();
-  ctx.arc(cx, cy, 15, 0, Math.PI * 2);
-  ctx.stroke();
-  ctx.restore();
-}
 
-function buildCoverTextures(
-  coatImg: HTMLImageElement | null,
-  language: Language,
-): {
-  coverFront: THREE.CanvasTexture;
-  coverMetalness: THREE.CanvasTexture;
-  coverRoughness: THREE.CanvasTexture;
-  coverNormal: THREE.CanvasTexture;
-  coverClearcoat: THREE.CanvasTexture;
-} {
-  const t = I18N[language];
-  const [canvas, ctx] = createCanvas();
-  const [metalCanvas, metalCtx] = createCanvas();
-  const [roughCanvas, roughCtx] = createCanvas();
-  const [bumpCanvas, bumpCtx] = createCanvas();
-  const [clearcoatCanvas, clearcoatCtx] = createCanvas();
 
-  ctx.fillStyle = COLORS.leatherNavy;
-  ctx.fillRect(0, 0, TEX_WIDTH, TEX_HEIGHT);
 
-  const vignette = ctx.createRadialGradient(
-    TEX_WIDTH * 0.5,
-    TEX_HEIGHT * 0.44,
-    TEX_WIDTH * 0.14,
-    TEX_WIDTH * 0.5,
-    TEX_HEIGHT * 0.5,
-    TEX_HEIGHT * 0.76,
-  );
-  vignette.addColorStop(0, 'rgba(255, 255, 255, 0.05)');
-  vignette.addColorStop(1, 'rgba(0, 0, 0, 0.28)');
-  ctx.fillStyle = vignette;
-  ctx.fillRect(0, 0, TEX_WIDTH, TEX_HEIGHT);
-
-  const spineCrease = ctx.createLinearGradient(0, 0, 92, 0);
-  spineCrease.addColorStop(0, 'rgba(0,0,0,0.34)');
-  spineCrease.addColorStop(0.45, 'rgba(255,255,255,0.05)');
-  spineCrease.addColorStop(0.7, 'rgba(0,0,0,0.18)');
-  spineCrease.addColorStop(1, 'rgba(0,0,0,0)');
-  ctx.fillStyle = spineCrease;
-  ctx.fillRect(0, 0, 92, TEX_HEIGHT);
-
-  metalCtx.fillStyle = '#121212';
-  metalCtx.fillRect(0, 0, TEX_WIDTH, TEX_HEIGHT);
-
-  roughCtx.fillStyle = '#c4c4c4';
-  roughCtx.fillRect(0, 0, TEX_WIDTH, TEX_HEIGHT);
-
-  bumpCtx.fillStyle = '#808080';
-  bumpCtx.fillRect(0, 0, TEX_WIDTH, TEX_HEIGHT);
-
-  clearcoatCtx.fillStyle = '#161616';
-  clearcoatCtx.fillRect(0, 0, TEX_WIDTH, TEX_HEIGHT);
-
-  let seed = 42069;
-  const rand = () => {
-    seed = (seed * 1664525 + 1013904223) % 4294967296;
-    return seed / 4294967296;
-  };
-
-  for (let i = 0; i < 20000; i += 1) {
-    const x = rand() * TEX_WIDTH;
-    const y = rand() * TEX_HEIGHT;
-    const r = 1.2 + rand() * 2.8;
-    const bright = rand() > 0.48;
-
-    ctx.fillStyle = bright ? 'rgba(255,255,255,0.025)' : 'rgba(0,0,0,0.065)';
-    ctx.beginPath();
-    ctx.arc(x, y, r, 0, Math.PI * 2);
-    ctx.fill();
-
-    bumpCtx.fillStyle = bright ? 'rgba(225,225,225,0.28)' : 'rgba(35,35,35,0.28)';
-    bumpCtx.beginPath();
-    bumpCtx.arc(x, y, r * 1.15, 0, Math.PI * 2);
-    bumpCtx.fill();
-  }
-
-  bumpCtx.fillStyle = '#383838';
-  bumpCtx.fillRect(52, 0, 12, TEX_HEIGHT);
-
-  // Rich, luminous 24k champagne-gold gradient so gold foil gleams vividly against deep navy
-  const goldGrad = ctx.createLinearGradient(120, 100, TEX_WIDTH - 120, TEX_HEIGHT - 100);
-  goldGrad.addColorStop(0, '#FCE79C');
-  goldGrad.addColorStop(0.35, '#E8C252');
-  goldGrad.addColorStop(0.65, '#F8E08A');
-  goldGrad.addColorStop(1, '#D1A532');
-
-  const drawFoilLayer = (
-    target: CanvasRenderingContext2D,
-    style: string | CanvasGradient,
-    mode: 'color' | 'metal' | 'rough' | 'bump',
-  ) => {
-    target.save();
-    target.strokeStyle = style;
-    target.fillStyle = style;
-
-    target.lineWidth = 5.5;
-    drawRoundedRect(target, 80, 72, TEX_WIDTH - 152, TEX_HEIGHT - 144, 44);
-    target.stroke();
-    target.lineWidth = 2.2;
-    drawRoundedRect(target, 98, 90, TEX_WIDTH - 188, TEX_HEIGHT - 180, 34);
-    target.stroke();
-
-    target.textAlign = 'center';
-    target.font = '700 55px Georgia, "Times New Roman", serif';
-    target.fillText(t.countryLine1, TEX_WIDTH / 2 + 10, 250);
-    target.font = '700 68px Georgia, "Times New Roman", serif';
-    target.fillText(t.countryLine2, TEX_WIDTH / 2 + 10, 336);
-
-    target.lineWidth = 3;
-    target.beginPath();
-    target.moveTo(TEX_WIDTH * 0.26, 388);
-    target.lineTo(TEX_WIDTH * 0.76, 388);
-    target.stroke();
-
-    if (coatImg) {
-      const [maskC, maskCtx] = createCanvas(600, 660);
-      maskCtx.drawImage(coatImg, 0, 0, 600, 660);
-      if (mode === 'color') {
-        // Tint coat of arms with the same luminous gold foil sheen
-        maskCtx.globalCompositeOperation = 'source-atop';
-        const coatGrad = maskCtx.createLinearGradient(0, 0, 600, 660);
-        coatGrad.addColorStop(0, '#FCE79C');
-        coatGrad.addColorStop(0.5, '#E8C252');
-        coatGrad.addColorStop(1, '#D1A532');
-        maskCtx.fillStyle = coatGrad;
-        maskCtx.fillRect(0, 0, 600, 660);
-      } else {
-        maskCtx.globalCompositeOperation = 'source-in';
-        maskCtx.fillStyle = typeof style === 'string' ? style : '#ffffff';
-        maskCtx.fillRect(0, 0, 600, 660);
-      }
-      target.drawImage(maskC, TEX_WIDTH / 2 - 290, 444);
-    }
-
-    target.font = '700 65px Georgia, "Times New Roman", serif';
-    target.fillText(t.passportTitle, TEX_WIDTH / 2 + 10, 1274);
-
-    target.font = '600 35px "Courier New", monospace';
-    target.fillText(PASSPORT_ID, TEX_WIDTH / 2 + 10, 1354);
-
-    drawBiometricChip(target, TEX_WIDTH / 2 + 10, 1518, style);
-    target.restore();
-  };
-
-  drawFoilLayer(ctx, goldGrad, 'color');
-  // 0.72 metalness keeps rich warm gold diffuse body while gleaming under white studio lights
-  drawFoilLayer(metalCtx, '#b8b8b8', 'metal');
-  drawFoilLayer(roughCtx, '#323232', 'rough');
-  drawFoilLayer(bumpCtx, '#242424', 'bump');
-  drawFoilLayer(clearcoatCtx, '#f5f5f5', 'metal');
-
-  // Downscale heightfield to 512×728 before Sobel normal computation (~6× faster startup)
-  const [smallBump, smallBumpCtx] = createCanvas(512, 728);
-  smallBumpCtx.drawImage(bumpCanvas, 0, 0, 512, 728);
-
-  return {
-    coverFront: toTexture(canvas, true),
-    coverMetalness: toTexture(metalCanvas, false),
-    coverRoughness: toTexture(roughCanvas, false),
-    coverNormal: heightCanvasToNormalTexture(smallBump, 2.0),
-    coverClearcoat: toTexture(clearcoatCanvas, false),
-  };
-}
 
 function drawBrazilianStyleSecurityPaper(
   ctx: CanvasRenderingContext2D,
@@ -611,140 +783,7 @@ function drawGhostPortrait(
  * with TWO signature lines (Marcos & Allison), vertical barcode, laser-perforated ID,
  * multilingual legal notice, and ghost portrait!
  */
-function buildSignaturePageBase(
-  flagImg: HTMLImageElement | null,
-  coatImg: HTMLImageElement | null,
-  profileImg: HTMLImageElement | null,
-  language: Language,
-): HTMLCanvasElement {
-  const t = I18N[language];
-  const [canvas, ctx] = createCanvas();
-  drawBrazilianStyleSecurityPaper(ctx, '00', false, flagImg, coatImg, false, false);
 
-  // Top-left Brazilian-style vertical navy badge + mini flag
-  if (flagImg) {
-    ctx.drawImage(flagImg, 54, 48, 56, 38);
-  }
-  ctx.fillStyle = 'rgba(32, 58, 98, 0.85)';
-  ctx.fillRect(126, 0, 74, 150);
-  ctx.fillStyle = '#EAE2CE';
-  ctx.font = '700 42px Georgia, serif';
-  ctx.textAlign = 'center';
-  ctx.fillText('01', 163, 118);
-
-  // Top-right crest + vertical text (matching ref)
-  if (coatImg) {
-    ctx.save();
-    ctx.globalAlpha = 0.55;
-    ctx.drawImage(coatImg, TEX_WIDTH - 156, 56, 92, 102);
-    ctx.restore();
-  }
-  ctx.save();
-  ctx.translate(TEX_WIDTH - 92, 278);
-  ctx.rotate(-Math.PI / 2);
-  ctx.fillStyle = 'rgba(26, 42, 68, 0.8)';
-  ctx.font = '700 18px system-ui, sans-serif';
-  ctx.textAlign = 'center';
-  ctx.fillText(t.countryName, 0, 0);
-  ctx.restore();
-
-  // Left vertical laser-perforated dot-matrix ID + vertical bold ID + barcode (exact Brazilian ref!)
-  ctx.save();
-  ctx.translate(148, 760);
-  ctx.rotate(-Math.PI / 2);
-  ctx.fillStyle = 'rgba(30, 38, 50, 0.35)';
-  ctx.font = '700 66px "Courier New", monospace';
-  ctx.textAlign = 'center';
-  ctx.fillText(PASSPORT_ID, 0, 0);
-  ctx.restore();
-
-  ctx.save();
-  ctx.translate(230, 760);
-  ctx.rotate(-Math.PI / 2);
-  ctx.fillStyle = COLORS.inkPrimary;
-  ctx.font = '700 42px "Courier New", monospace';
-  ctx.textAlign = 'center';
-  ctx.fillText(PASSPORT_ID, 0, 0);
-  ctx.restore();
-
-  // Crisp vertical barcode
-  ctx.save();
-  let bx = 278;
-  const barYStart = 420;
-  const barYEnd = 1080;
-  const pattern = [4, 2, 6, 3, 2, 5, 3, 2, 7, 2, 4, 3, 6, 2, 3, 5, 2, 4, 3, 6, 2, 5, 3, 4];
-  let curY = barYStart;
-  let pi = 0;
-  ctx.fillStyle = COLORS.inkPrimary;
-  while (curY < barYEnd) {
-    const h = (pattern[pi % pattern.length] ?? 3) * 3.5;
-    if (pi % 2 === 0) {
-      ctx.fillRect(bx, curY, 64, h);
-    }
-    curY += h;
-    pi += 1;
-  }
-  ctx.restore();
-
-  // TWO Official Signature Lines (Marcos & Allison)
-  const sigLeft = 408;
-  const sigRight = TEX_WIDTH - 130;
-
-  // Signature 1 — Marcos
-  ctx.strokeStyle = 'rgba(20, 34, 56, 0.55)';
-  ctx.lineWidth = 2.2;
-  ctx.beginPath();
-  ctx.moveTo(sigLeft, 360);
-  ctx.lineTo(sigRight, 360);
-  ctx.stroke();
-
-  ctx.fillStyle = COLORS.inkPrimary;
-  ctx.font = '700 21px Georgia, serif';
-  ctx.textAlign = 'center';
-  ctx.fillText(t.textures.sig1Label, (sigLeft + sigRight) / 2, 392);
-  ctx.fillStyle = COLORS.inkMuted;
-  ctx.font = '600 18px "Courier New", monospace';
-  ctx.fillText('MARCOS DA SILVA XAVIER (BRASIL)', (sigLeft + sigRight) / 2, 422);
-
-  // Signature 2 — Allison
-  ctx.strokeStyle = 'rgba(20, 34, 56, 0.55)';
-  ctx.lineWidth = 2.2;
-  ctx.beginPath();
-  ctx.moveTo(sigLeft, 650);
-  ctx.lineTo(sigRight, 650);
-  ctx.stroke();
-
-  ctx.fillStyle = COLORS.inkPrimary;
-  ctx.font = '700 21px Georgia, serif';
-  ctx.textAlign = 'center';
-  ctx.fillText(t.textures.sig2Label, (sigLeft + sigRight) / 2, 682);
-  ctx.fillStyle = COLORS.inkMuted;
-  ctx.font = '600 18px "Courier New", monospace';
-  ctx.fillText('ALLISON PAMELA ARDON SEGURA (HONDURAS)', (sigLeft + sigRight) / 2, 712);
-
-  // Official Multilingual Legal Notice (matching Brazilian ref!)
-  ctx.fillStyle = 'rgba(20, 34, 56, 0.82)';
-  ctx.font = '600 22px Georgia, serif';
-  ctx.textAlign = 'center';
-  const noticeCx = (sigLeft + sigRight) / 2 - 40;
-  ctx.fillText(t.textures.legalLine1, noticeCx, 854);
-  ctx.fillText(t.textures.legalLine2, noticeCx, 886);
-
-  ctx.font = 'italic 20px Georgia, serif';
-  ctx.fillStyle = 'rgba(20, 34, 56, 0.68)';
-  ctx.fillText('This passport must be signed by both bearers,', noticeCx, 948);
-  ctx.fillText('except where the bearer is unable to do so.', noticeCx, 978);
-
-  ctx.fillText('Este pasaporte debe ser firmado por los titulares,', noticeCx, 1038);
-  ctx.fillText('salvo en caso de incapacidad.', noticeCx, 1068);
-
-  // Subtle Ghost Portrait in lower-right (matching Brazilian signature page!)
-  if (profileImg) {
-    drawGhostPortrait(ctx, profileImg, TEX_WIDTH - 410, 1180, 310, 360, 0.36);
-  }
-
-  return canvas;
-}
 
 /**
  * Draws the REAL Brazilian-passport-style Right Biodata Page (Page 1 Recto)
@@ -1141,46 +1180,7 @@ function buildPage2Recto(
   return toTexture(canvas, true);
 }
 
-function buildPage2Verso(
-  flagImg: HTMLImageElement | null,
-  coatImg: HTMLImageElement | null,
-  language: Language,
-): THREE.CanvasTexture {
-  const t = I18N[language];
-  const [canvas, ctx] = createCanvas();
-  drawBrazilianStyleSecurityPaper(ctx, '04', false, flagImg, coatImg, true, true);
 
-  ctx.fillStyle = COLORS.inkPrimary;
-  ctx.font = '700 32px Georgia, serif';
-  ctx.textAlign = 'center';
-  ctx.fillText(t.textures.endorsementsTitle, TEX_WIDTH / 2 + 40, 154);
-
-  ctx.fillStyle = COLORS.tangerine;
-  ctx.fillRect(TEX_WIDTH / 2 - 160, 174, 400, 3.5);
-
-  ctx.save();
-  ctx.fillStyle = 'rgba(246, 240, 226, 0.84)';
-  ctx.strokeStyle = 'rgba(16, 42, 76, 0.25)';
-  ctx.lineWidth = 2;
-  drawRoundedRect(ctx, 276, 300, TEX_WIDTH - 360, 420, 16);
-  ctx.fill();
-  ctx.stroke();
-  ctx.restore();
-
-  ctx.textAlign = 'left';
-  ctx.fillStyle = COLORS.inkPrimary;
-  ctx.font = '700 28px Georgia, serif';
-  ctx.fillText(t.textures.notesHeading, 316, 368);
-
-  ctx.fillStyle = COLORS.inkPrimary;
-  ctx.font = '700 23px "Courier New", monospace';
-  ctx.fillText(`${t.textures.noteJointPassport} ${PASSPORT_ID}`, 316, 444);
-  ctx.fillText('• Marcos da Silva Xavier (BRA)', 316, 502);
-  ctx.fillText('• Allison Pamela Ardon Segura (HND)', 316, 560);
-  ctx.fillText(`${t.textures.noteIssue} ${ISSUE_DATE}`, 316, 618);
-
-  return toTexture(canvas, true);
-}
 
 function buildPage3Recto(
   flagImg: HTMLImageElement | null,
@@ -1251,48 +1251,216 @@ function buildPage3Recto(
 }
 
 export async function createPassportTextures(language: Language): Promise<PassportTextures> {
-  const [coatImg, flagImg, sdqStamp, profileImg, antiguaImg] = await Promise.all([
+  const [
+    coatImg,
+    goldCoatImg,
+    colorCoatImg,
+    flagImg,
+    officialFlagImg,
+    sdqStamp,
+    profileImg,
+    antiguaImg,
+    customCover,
+    customSigPage,
+    customPage1,
+    customPage2Left,
+    customPage2Right,
+    customPage3Left,
+    customPage3Right,
+  ] = await Promise.all([
     loadImage(assetUrl('assets/coat-of-arms.svg')),
+    loadImage(assetUrl('assets/coat-of-arms-gold.png')),
+    loadImage(assetUrl('assets/coat-of-arms-color.png')),
     loadImage(assetUrl('assets/flag.svg')),
+    loadImage(assetUrl('assets/flag-official.jpg')),
     loadImage(assetUrl('assets/stamp-sdq.svg')),
     loadImage(assetUrl('assets/profile-photo.jpg')),
     loadImage(assetUrl('assets/antigua-photo.jpg')),
+    loadCustomPage('cover'),
+    loadCustomPage('signature-page'),
+    loadCustomPage('page-1-biodata'),
+    loadCustomPage('page-2-left'),
+    loadCustomPage('page-2-right'),
+    loadCustomPage('page-3-left'),
+    loadCustomPage('page-3-right'),
   ]);
 
+  // Use high-DPI Figma burgundy cover (or user's high-res cover.png if >= 800px wide)
   const { coverFront, coverMetalness, coverRoughness, coverNormal, coverClearcoat } =
-    buildCoverTextures(coatImg, language);
+    customCover && customCover.naturalWidth >= 800
+      ? buildCustomCoverTextures(customCover)
+      : buildFigmaBurgundyCoverTextures(goldCoatImg ?? coatImg);
 
-  const sigBaseCanvas = buildSignaturePageBase(flagImg, coatImg, profileImg, language);
-  const [sigLiveCanvas, sigLiveCtx] = createCanvas();
-  sigLiveCtx.drawImage(sigBaseCanvas, 0, 0);
-  const coverInner = toTexture(sigLiveCanvas, true);
+  // Inside Front Cover: Official Flag endpaper (or custom signature-page.png)
+  const coverInner = customSigPage
+    ? customImageToPageTexture(customSigPage, false)
+    : buildFlagEndpaper(officialFlagImg ?? flagImg, goldCoatImg);
 
+  // Page 1 Right (Figma Biodata Page) — composite couple photo into transparent slot + live dual signatures!
+  let page1BaseCanvas: HTMLCanvasElement;
+  if (customPage1) {
+    const [c, ctx] = createCanvas();
+    drawWarmPaperSubstrate(ctx, true);
+
+    // Draw real couple photo inside Figma's COUPLE PHOTO slot (x: 9.4%..36.8%, y: 12.2%..37.7%)
+    if (profileImg) {
+      const px = Math.round(TEX_WIDTH * 0.098);
+      const py = Math.round(TEX_HEIGHT * 0.125);
+      const pw = Math.round(TEX_WIDTH * 0.266);
+      const ph = Math.round(TEX_HEIGHT * 0.249);
+      const srcW = profileImg.naturalWidth;
+      const srcH = profileImg.naturalHeight;
+      const targetAspect = pw / ph;
+      const cropW = Math.min(srcW, srcH * targetAspect);
+      const cropH = Math.min(srcH, cropW / targetAspect);
+      const cropX = (srcW - cropW) / 2;
+      const cropY = Math.min(srcH - cropH, srcH * 0.25);
+
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(px, py, pw, ph);
+      ctx.clip();
+      ctx.drawImage(profileImg, cropX, cropY, cropW, cropH, px, py, pw, ph);
+      ctx.restore();
+    }
+
+    // Multiply Figma biodata page on top so its borders, typography, and watercolor crest blend cleanly
+    ctx.save();
+    ctx.globalCompositeOperation = 'multiply';
+    ctx.drawImage(customPage1, 0, 0, TEX_WIDTH, TEX_HEIGHT);
+    ctx.restore();
+    page1BaseCanvas = c;
+  } else {
+    const [c, ctx] = createCanvas();
+    const built = buildRealBiodataPage(flagImg, coatImg, profileImg, language);
+    ctx.drawImage(built.image as HTMLCanvasElement, 0, 0);
+    built.dispose();
+    page1BaseCanvas = c;
+  }
+
+  const [page1LiveCanvas, page1LiveCtx] = createCanvas();
+  page1LiveCtx.drawImage(page1BaseCanvas, 0, 0);
+  const page1Recto = toTexture(page1LiveCanvas, true);
+
+  // Live Dual Signatures composite side-by-side inside Figma's HOLDERS' SIGNATURES box!
   const setDualSignatures = async (sigs: DualSignatures): Promise<void> => {
-    sigLiveCtx.clearRect(0, 0, TEX_WIDTH, TEX_HEIGHT);
-    sigLiveCtx.drawImage(sigBaseCanvas, 0, 0);
+    page1LiveCtx.clearRect(0, 0, TEX_WIDTH, TEX_HEIGHT);
+    page1LiveCtx.drawImage(page1BaseCanvas, 0, 0);
+
+    const sigTop = Math.round(TEX_HEIGHT * 0.552);
+    const sigH = Math.round(TEX_HEIGHT * 0.106);
+    const halfW = Math.round(TEX_WIDTH * 0.37);
 
     if (sigs.marcos) {
       const mImg = await loadImage(sigs.marcos);
       if (mImg) {
-        sigLiveCtx.save();
-        sigLiveCtx.globalCompositeOperation = 'multiply';
-        sigLiveCtx.drawImage(mImg, 430, 185, 680, 175);
-        sigLiveCtx.restore();
+        page1LiveCtx.save();
+        page1LiveCtx.globalCompositeOperation = 'multiply';
+        page1LiveCtx.drawImage(mImg, Math.round(TEX_WIDTH * 0.11), sigTop, halfW, sigH);
+        page1LiveCtx.restore();
       }
     }
 
     if (sigs.allison) {
       const aImg = await loadImage(sigs.allison);
       if (aImg) {
-        sigLiveCtx.save();
-        sigLiveCtx.globalCompositeOperation = 'multiply';
-        sigLiveCtx.drawImage(aImg, 430, 475, 680, 175);
-        sigLiveCtx.restore();
+        page1LiveCtx.save();
+        page1LiveCtx.globalCompositeOperation = 'multiply';
+        page1LiveCtx.drawImage(aImg, Math.round(TEX_WIDTH * 0.51), sigTop, halfW, sigH);
+        page1LiveCtx.restore();
       }
     }
 
-    coverInner.needsUpdate = true;
+    page1Recto.needsUpdate = true;
   };
+
+  // Page 2 Left (Figma Page 02 — Volcán de Agua / Antigua Guatemala + real photo + dual IGM stamps!)
+  let page1Verso: THREE.CanvasTexture;
+  if (customPage2Left) {
+    const [c, ctx] = createCanvas();
+    drawWarmPaperSubstrate(ctx, false);
+
+    // Composite Antigua couple photo cleanly into Figma's ANTIGUA GUATEMALA MEMORY PHOTO SLOT
+    if (antiguaImg) {
+      const ax = Math.round(TEX_WIDTH * 0.112);
+      const ay = Math.round(TEX_HEIGHT * 0.12);
+      const aw = Math.round(TEX_WIDTH * 0.402);
+      const ah = Math.round(TEX_HEIGHT * 0.289);
+      const srcW = antiguaImg.naturalWidth;
+      const srcH = antiguaImg.naturalHeight;
+      const targetAspect = aw / ah;
+      const cropW = Math.min(srcW, srcH * targetAspect);
+      const cropH = Math.min(srcH, cropW / targetAspect);
+      const cropX = (srcW - cropW) / 2;
+      const cropY = Math.min(srcH - cropH, srcH * 0.16);
+
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(ax, ay, aw, ah);
+      ctx.clip();
+      ctx.drawImage(antiguaImg, cropX, cropY, cropW, cropH, ax, ay, aw, ah);
+      ctx.restore();
+    }
+
+    // Multiply Figma page 02 artwork cleanly over paper & photo
+    ctx.save();
+    ctx.globalCompositeOperation = 'multiply';
+    ctx.drawImage(customPage2Left, 0, 0, TEX_WIDTH, TEX_HEIGHT);
+    ctx.restore();
+
+    // Stamp BOTH authentic distressed Guatemalan IGM stamps (scaled to fit Figma's stamp slot!)
+    ctx.save();
+    ctx.translate(TEX_WIDTH * 0.72, TEX_HEIGHT * 0.21);
+    ctx.scale(0.54, 0.54);
+    drawGuatemalaIgmStamp(ctx, {
+      cx: 0,
+      cy: 0,
+      angle: -0.08,
+      inkColor: '#634375',
+      dateText: '- 17 OCT 2026',
+      officerName: 'MARCOS DA SILVA XAVIER',
+      seed: 171026,
+    });
+    ctx.restore();
+
+    ctx.save();
+    ctx.translate(TEX_WIDTH * 0.73, TEX_HEIGHT * 0.36);
+    ctx.scale(0.54, 0.54);
+    drawGuatemalaIgmStamp(ctx, {
+      cx: 0,
+      cy: 0,
+      angle: 0.06,
+      inkColor: '#2B5685',
+      dateText: '- 19 OCT 2026',
+      officerName: 'ALLISON PAMELA ARDON SEGURA',
+      seed: 191026,
+    });
+    ctx.restore();
+
+    page1Verso = toTexture(c, true);
+  } else {
+    page1Verso = buildPage1Verso(flagImg, coatImg, antiguaImg, language);
+  }
+
+  // Page 2 Right (Figma Page 03 — Santo Domingo Nuevo Hogar + subtle SDQ seal)
+  let page2Recto: THREE.CanvasTexture;
+  if (customPage2Right) {
+    const [c, ctx] = createCanvas();
+    drawWarmPaperSubstrate(ctx, true);
+    ctx.save();
+    ctx.globalCompositeOperation = 'multiply';
+    ctx.drawImage(customPage2Right, 0, 0, TEX_WIDTH, TEX_HEIGHT);
+    if (sdqStamp) {
+      ctx.translate(TEX_WIDTH * 0.68, TEX_HEIGHT * 0.24);
+      ctx.rotate(0.08);
+      ctx.globalAlpha = 0.72;
+      ctx.drawImage(sdqStamp, -190, -190, 380, 380);
+    }
+    ctx.restore();
+    page2Recto = toTexture(c, true);
+  } else {
+    page2Recto = buildPage2Recto(flagImg, coatImg);
+  }
 
   return {
     coverFront,
@@ -1304,11 +1472,15 @@ export async function createPassportTextures(language: Language): Promise<Passpo
     paperNormal: buildPaperNormalTexture(),
     pageAlphaRecto: buildPageAlphaMask(true),
     pageAlphaVerso: buildPageAlphaMask(false),
-    page1Recto: buildRealBiodataPage(flagImg, coatImg, profileImg, language),
-    page1Verso: buildPage1Verso(flagImg, coatImg, antiguaImg, language),
-    page2Recto: buildPage2Recto(flagImg, coatImg),
-    page2Verso: buildPage2Verso(flagImg, coatImg, language),
-    page3Recto: buildPage3Recto(flagImg, coatImg, sdqStamp, language),
+    page1Recto,
+    page1Verso,
+    page2Recto,
+    page2Verso: customPage3Left
+      ? customImageToPageTexture(customPage3Left, false)
+      : buildFullColorCrestPage(colorCoatImg),
+    page3Recto: customPage3Right
+      ? customImageToPageTexture(customPage3Right, true)
+      : buildPage3Recto(flagImg, coatImg, sdqStamp, language),
     setDualSignatures,
   };
 }

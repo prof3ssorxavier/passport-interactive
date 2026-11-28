@@ -40,12 +40,12 @@ export const PASSPORT_DIMS = {
 } as const;
 
 export const COLORS = {
-  leatherNavy: '#102A4C',
-  leatherNavyDark: '#091930',
+  leatherNavy: '#5E1B29', // Deep diplomatic burgundy leather matching Figma cover
+  leatherNavyDark: '#3E101A',
   foilGold: '#D4AF37',
   foilGoldHighlight: '#F5DF89',
-  paperCream: '#EAE2CE',
-  paperWarmEdge: '#DDD3BC',
+  paperCream: '#EFE9DC',
+  paperWarmEdge: '#E0D7C3',
   tangerine: '#E86F2C',
   inkPrimary: '#0E1A2B',
   inkMuted: '#4A596E',

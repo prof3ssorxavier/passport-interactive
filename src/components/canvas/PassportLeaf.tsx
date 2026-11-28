@@ -225,9 +225,9 @@ export function PassportLeaf({
               color={COLORS.leatherNavy}
               roughness={PBR.leather.roughness}
               metalness={PBR.leather.metalness}
-              sheen={0.18}
+              sheen={0.2}
               sheenRoughness={0.75}
-              sheenColor="#1C3F6E"
+              sheenColor="#7D293A"
             />
           </mesh>
 
@@ -269,7 +269,7 @@ export function PassportLeaf({
             />
           </mesh>
 
-          {/* Subtle pulsing gold interactive hotspots on the closed Front Cover */}
+          {/* Whisper-quiet editorial gold pin hotspots on the closed Front Cover */}
           {showHotspots && !isFlipped && onOpenCrestStory ? (
             <>
               <Html
@@ -284,9 +284,9 @@ export function PassportLeaf({
                     onOpenCrestStory('colibri');
                   }}
                   title={I18N[language].hotspotColibri}
-                  className="group flex items-center gap-1.5 rounded-full border border-[#F5DF89]/80 bg-[#102A4C]/85 px-2.5 py-1 text-[10px] font-semibold whitespace-nowrap text-[#F5DF89] shadow-lg backdrop-blur-sm transition hover:scale-105 hover:bg-[#102A4C] cursor-pointer"
+                  className="group flex items-center gap-2 border border-[#C9A84C]/65 bg-[#1B1815]/85 px-2.5 py-1 font-mono text-[9px] tracking-[0.18em] whitespace-nowrap text-[#F4EFE6] uppercase backdrop-blur-sm transition hover:border-[#F5DF89] hover:bg-[#1B1815] cursor-pointer"
                 >
-                  <span className="h-2 w-2 rounded-full bg-[#F5DF89] animate-ping" />
+                  <span className="h-1.5 w-1.5 rounded-full bg-[#C9A84C] animate-pulse" />
                   <span>{I18N[language].hotspotColibri}</span>
                 </button>
               </Html>
@@ -303,9 +303,9 @@ export function PassportLeaf({
                     onOpenCrestStory('tangerine');
                   }}
                   title={I18N[language].hotspotTangerine}
-                  className="group flex items-center gap-1.5 rounded-full border border-[#E86F2C]/90 bg-[#102A4C]/85 px-2.5 py-1 text-[10px] font-semibold whitespace-nowrap text-[#F7F3E8] shadow-lg backdrop-blur-sm transition hover:scale-105 hover:bg-[#E86F2C] cursor-pointer"
+                  className="group flex items-center gap-2 border border-[#C9A84C]/65 bg-[#1B1815]/85 px-2.5 py-1 font-mono text-[9px] tracking-[0.18em] whitespace-nowrap text-[#F4EFE6] uppercase backdrop-blur-sm transition hover:border-[#E86F2C] hover:bg-[#1B1815] cursor-pointer"
                 >
-                  <span className="h-2 w-2 rounded-full bg-[#E86F2C] animate-ping" />
+                  <span className="h-1.5 w-1.5 rounded-full bg-[#E86F2C] animate-pulse" />
                   <span>{I18N[language].hotspotTangerine}</span>
                 </button>
               </Html>
