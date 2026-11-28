@@ -138,9 +138,9 @@ export function PassportBook({
             color={COLORS.leatherNavy}
             roughness={PBR.leather.roughness}
             metalness={PBR.leather.metalness}
-            sheen={0.18}
+            sheen={0.2}
             sheenRoughness={0.75}
-            sheenColor="#1C3F6E"
+            sheenColor="#7D293A"
           />
         </mesh>
 

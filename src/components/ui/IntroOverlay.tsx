@@ -22,67 +22,71 @@ export function IntroOverlay({ isVisible, isReady, onSelectLanguage }: IntroOver
 
   return (
     <div
-      className={`fixed inset-0 z-50 flex items-center justify-center bg-[#102A4C]/94 p-4 backdrop-blur-md transition-opacity duration-700 ${
+      className={`fixed inset-0 z-50 flex items-center justify-center bg-[#151210]/96 p-6 backdrop-blur-md transition-opacity duration-700 ${
         isVisible ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none'
       }`}
     >
-      <div className="w-full max-w-md rounded-3xl border border-[#D4AF37]/35 bg-gradient-to-b from-[#14335B]/95 to-[#0B1E38]/95 p-6 sm:p-8 text-center shadow-2xl">
+      <div className="w-full max-w-md border border-[#C9A84C]/25 bg-[#1B1815] p-8 sm:p-11 text-center shadow-2xl">
         <img
-          src={assetUrl('assets/coat-of-arms.svg')}
-          alt="Coat of Arms"
-          className="mx-auto mb-4 h-20 w-20 sm:h-24 sm:w-24 object-contain drop-shadow-[0_6px_20px_rgba(212,175,55,0.3)]"
+          src={assetUrl('assets/coat-of-arms-gold.png')}
+          alt="Republic of Tangerines"
+          className="mx-auto mb-6 h-24 w-24 object-contain opacity-95"
         />
 
-        <p className="font-mono text-[11px] tracking-[0.28em] text-[#D4AF37]/90 uppercase">
-          MA060826 • 06.08.2026
+        <p className="font-mono text-[10px] tracking-[0.32em] text-[#C9A84C]/85 uppercase">
+          ARCHIVE NO. MA060826 · 06.08.2026
         </p>
 
-        <h1 className="mt-2 font-serif text-2xl sm:text-3xl font-bold tracking-tight text-[#F7F3E8]">
+        <h1 className="mt-4 font-serif text-3xl sm:text-4xl font-normal italic tracking-wide text-[#F4EFE6]">
           Welcome to our pass of life
         </h1>
 
-        <p className="mt-2.5 text-xs leading-relaxed text-[#F7F3E8]/70">
-          Escolha seu idioma • Elige tu idioma
+        <div className="mx-auto my-6 h-px w-12 bg-[#C9A84C]/40" />
+
+        <p className="font-mono text-[10px] tracking-[0.22em] text-[#F4EFE6]/55 uppercase">
+          Selecione o idioma · Elige tu idioma
         </p>
 
-        <div className="mt-5 grid grid-cols-2 gap-3">
+        <div className="mt-6 grid grid-cols-2 gap-3">
           <button
             type="button"
             disabled={!canEnter}
             onClick={() => onSelectLanguage('pt')}
-            className="group flex min-h-[76px] flex-col items-center justify-center gap-1 rounded-2xl border border-[#D4AF37]/35 bg-white/5 px-4 py-3.5 text-[#F7F3E8] transition active:scale-95 hover:border-[#E86F2C] hover:bg-[#E86F2C]/20 cursor-pointer disabled:opacity-50 disabled:cursor-wait"
+            className="group flex min-h-[72px] flex-col items-center justify-center gap-1 border border-[#F4EFE6]/20 bg-transparent px-4 py-3 text-[#F4EFE6] transition hover:border-[#C9A84C] hover:bg-[#C9A84C]/10 cursor-pointer disabled:opacity-40 disabled:cursor-wait"
           >
-            <span className="font-serif text-base font-bold text-[#F5DF89] group-hover:text-white">
+            <span className="font-serif text-lg tracking-wide text-[#F4EFE6] group-hover:text-[#F5DF89]">
               Português
             </span>
-            <span className="font-mono text-[11px] text-[#F7F3E8]/65">Brasil</span>
+            <span className="font-mono text-[10px] tracking-[0.2em] text-[#F4EFE6]/50 uppercase">
+              Brasil
+            </span>
           </button>
 
           <button
             type="button"
             disabled={!canEnter}
             onClick={() => onSelectLanguage('es')}
-            className="group flex min-h-[76px] flex-col items-center justify-center gap-1 rounded-2xl border border-[#D4AF37]/35 bg-white/5 px-4 py-3.5 text-[#F7F3E8] transition active:scale-95 hover:border-[#E86F2C] hover:bg-[#E86F2C]/20 cursor-pointer disabled:opacity-50 disabled:cursor-wait"
+            className="group flex min-h-[72px] flex-col items-center justify-center gap-1 border border-[#F4EFE6]/20 bg-transparent px-4 py-3 text-[#F4EFE6] transition hover:border-[#C9A84C] hover:bg-[#C9A84C]/10 cursor-pointer disabled:opacity-40 disabled:cursor-wait"
           >
-            <span className="font-serif text-base font-bold text-[#F5DF89] group-hover:text-white">
+            <span className="font-serif text-lg tracking-wide text-[#F4EFE6] group-hover:text-[#F5DF89]">
               Español
             </span>
-            <span className="font-mono text-[11px] text-[#F7F3E8]/65">Honduras</span>
+            <span className="font-mono text-[10px] tracking-[0.2em] text-[#F4EFE6]/50 uppercase">
+              Honduras
+            </span>
           </button>
         </div>
 
-        {/* Sleek Asset Warmup Progress Bar */}
-        <div className="mt-5">
-          <div className="h-1.5 w-full overflow-hidden rounded-full bg-white/10">
+        {/* Hairline Progress Rule */}
+        <div className="mt-7">
+          <div className="h-px w-full overflow-hidden bg-[#F4EFE6]/12">
             <div
-              className="h-full rounded-full bg-gradient-to-r from-[#D4AF37] to-[#E86F2C] transition-all duration-300"
+              className="h-full bg-[#C9A84C] transition-all duration-300"
               style={{ width: `${pct}%` }}
             />
           </div>
-          <p className="mt-2 font-mono text-[11px] text-[#D4AF37]/80">
-            {canEnter
-              ? '✓ Passaporte pronto • Pasaporte listo'
-              : `Preparando modelos 3D... ${pct}%`}
+          <p className="mt-2.5 font-mono text-[10px] tracking-[0.2em] text-[#F4EFE6]/45 uppercase">
+            {canEnter ? 'Ready · Pronto · Listo' : `Loading ${pct}%`}
           </p>
         </div>
       </div>

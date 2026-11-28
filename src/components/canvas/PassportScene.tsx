@@ -151,28 +151,32 @@ export function PassportScene({
           toneMappingExposure: 0.92,
         }}
       >
-        <color attach="background" args={['#9B9A96']} />
+        {/* Warm editorial studio atmosphere — desk edges dissolve smoothly into infinite depth */}
+        <color attach="background" args={['#1B1815']} />
+        <fog attach="fog" args={['#1B1815', 7.5, 16.5]} />
 
-        <ambientLight intensity={0.38} color="#FFF7EA" />
+        <ambientLight intensity={0.34} color="#FFF4E4" />
 
-        {/* Golden afternoon sunlight streaming through the open window */}
+        {/* Golden afternoon sunlight casting animated dappled tangerine-leaf shadows across the desk */}
         <directionalLight
-          position={[1.8, 6.2, -2.8]}
-          intensity={1.15}
-          color="#FFE8C2"
+          position={[2.4, 7.2, -3.2]}
+          intensity={1.55}
+          color="#FFE4B8"
           castShadow
           shadow-mapSize={[device.shadowMapSize, device.shadowMapSize]}
           shadow-camera-near={1}
           shadow-camera-far={20}
-          shadow-camera-left={-6}
-          shadow-camera-right={6}
-          shadow-camera-top={6}
-          shadow-camera-bottom={-6}
+          shadow-camera-left={-6.5}
+          shadow-camera-right={6.5}
+          shadow-camera-top={6.5}
+          shadow-camera-bottom={-6.5}
           shadow-bias={-0.0004}
+          shadow-radius={4}
         />
 
-        <directionalLight position={[2.8, 5.2, 4.5]} intensity={0.68} color="#FFFFFF" />
-        <pointLight position={[-3.2, 3.0, 2.8]} intensity={0.48} color="#FFF0C8" />
+        {/* Soft overhead photographic fill so passport text & gold foil stay luminous and crisp */}
+        <directionalLight position={[2.2, 5.8, 4.2]} intensity={0.78} color="#F8F6F2" />
+        <pointLight position={[-3.2, 2.8, 3.2]} intensity={0.55} color="#FFEBC2" />
 
         <CameraRig
           currentPage={currentPage}
@@ -183,7 +187,7 @@ export function PassportScene({
         />
 
         <Suspense fallback={null}>
-          <Environment preset="apartment" environmentIntensity={0.32} />
+          <Environment preset="studio" environmentIntensity={0.38} />
 
           <DeskEnvironment />
 

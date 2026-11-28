@@ -134,6 +134,5 @@ export function CustomGlbProp({ fallback = null, ...props }: CustomGlbPropProps)
 export function preloadDeskModels(): void {
   useGLTF.preload(assetUrl('models/desk-lamp/desk_lamp_arm_01_1k.gltf'));
   useGLTF.preload(assetUrl('models/tea-set/tea_set_01_1k.gltf'));
-  useGLTF.preload(assetUrl('models/books/book_encyclopedia_set_01_1k.gltf'));
   useGLTF.preload(assetUrl('models/plant/potted_plant_01_1k.gltf'));
 }

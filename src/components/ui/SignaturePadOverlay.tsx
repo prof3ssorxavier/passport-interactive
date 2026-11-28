@@ -48,7 +48,6 @@ export function SignaturePadOverlay({
   useEffect(() => {
     if (!isOpen) return;
 
-    // Defer 1 frame so mobile tabbed flex/grid layout has computed dimensions
     const raf = requestAnimationFrame(() => {
       if (!marcosPadRef.current) {
         marcosPadRef.current = initPad(marcosCanvasRef.current);
@@ -85,49 +84,55 @@ export function SignaturePadOverlay({
   };
 
   return (
-    <div className="pointer-events-auto fixed inset-x-0 bottom-0 sm:bottom-24 z-30 mx-auto w-full sm:w-[94%] max-w-2xl rounded-t-3xl sm:rounded-2xl border border-[#102A4C]/15 bg-white/97 p-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:pb-4 shadow-2xl backdrop-blur-lg">
-      <div className="mb-3 flex items-center justify-between">
+    <div className="pointer-events-auto fixed inset-x-0 bottom-0 sm:bottom-20 z-30 mx-auto w-full sm:w-[92%] max-w-2xl border-t sm:border border-[#1A1714]/15 bg-[#F4EFE6]/98 p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:p-6 shadow-2xl backdrop-blur-md">
+      <div className="mb-4 flex items-start justify-between border-b border-[#1A1714]/12 pb-3">
         <div>
-          <p className="font-serif text-sm font-bold text-[#102A4C]">{t.title}</p>
-          <p className="text-[11px] text-[#4A596E]">{t.subtitle}</p>
+          <p className="font-serif text-lg font-semibold text-[#1A1714]">{t.title}</p>
+          <p className="mt-0.5 font-mono text-[10px] tracking-[0.14em] text-[#6B645B] uppercase">
+            {t.subtitle}
+          </p>
         </div>
         <button
           type="button"
           onClick={onClose}
-          className="min-h-[36px] min-w-[36px] rounded-lg px-2 py-1 text-xs text-[#4A596E] hover:bg-[#102A4C]/10 hover:text-[#102A4C] cursor-pointer"
+          className="min-h-[36px] min-w-[36px] font-mono text-xs text-[#6B645B] hover:text-[#1A1714] cursor-pointer"
         >
           ✕
         </button>
       </div>
 
-      {/* Mobile Tab Selector so each signature gets full width on portrait screens */}
-      <div className="mb-3 flex gap-1.5 rounded-xl bg-[#102A4C]/8 p-1 sm:hidden">
+      {/* Mobile Hairline Tabs */}
+      <div className="mb-4 flex gap-5 border-b border-[#1A1714]/12 sm:hidden">
         <button
           type="button"
           onClick={() => setMobileTab('marcos')}
-          className={`flex-1 rounded-lg py-2 text-xs font-semibold transition cursor-pointer ${
-            mobileTab === 'marcos' ? 'bg-[#102A4C] text-white shadow-sm' : 'text-[#4A596E]'
+          className={`pb-2 font-mono text-[11px] tracking-[0.16em] uppercase cursor-pointer ${
+            mobileTab === 'marcos'
+              ? 'border-b border-[#1A1714] text-[#1A1714] font-medium'
+              : 'text-[#6B645B]'
           }`}
         >
-          1. Marcos
+          01 · Marcos
         </button>
         <button
           type="button"
           onClick={() => setMobileTab('allison')}
-          className={`flex-1 rounded-lg py-2 text-xs font-semibold transition cursor-pointer ${
-            mobileTab === 'allison' ? 'bg-[#102A4C] text-white shadow-sm' : 'text-[#4A596E]'
+          className={`pb-2 font-mono text-[11px] tracking-[0.16em] uppercase cursor-pointer ${
+            mobileTab === 'allison'
+              ? 'border-b border-[#1A1714] text-[#1A1714] font-medium'
+              : 'text-[#6B645B]'
           }`}
         >
-          2. Allison
+          02 · Allison
         </button>
       </div>
 
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         {/* Marcos Signature Field */}
         <div className={mobileTab === 'marcos' ? 'block' : 'hidden sm:block'}>
-          <div className="mb-1 flex items-center justify-between">
-            <span className="text-xs font-semibold text-[#102A4C]">
-              1. Marcos da Silva Xavier
+          <div className="mb-1.5 flex items-center justify-between">
+            <span className="font-mono text-[10px] tracking-[0.16em] text-[#1A1714] uppercase">
+              01 · Marcos da Silva Xavier
             </span>
             <button
               type="button"
@@ -135,25 +140,25 @@ export function SignaturePadOverlay({
                 marcosPadRef.current?.clear();
                 onSave({ ...currentSignatures, marcos: null });
               }}
-              className="text-[11px] text-[#E86F2C] hover:underline cursor-pointer"
+              className="font-mono text-[10px] tracking-[0.14em] text-[#E86F2C] uppercase hover:underline cursor-pointer"
             >
               {t.clear}
             </button>
           </div>
-          <div className="relative overflow-hidden rounded-xl border-2 border-dashed border-[#102A4C]/25 bg-[#F4EFE3]">
+          <div className="relative overflow-hidden border border-[#1A1714]/20 bg-[#FAF7F0]">
             <canvas
               ref={marcosCanvasRef}
               className="h-40 sm:h-28 w-full touch-none cursor-crosshair block"
             />
-            <div className="pointer-events-none absolute inset-x-4 bottom-6 border-b border-[#102A4C]/25" />
+            <div className="pointer-events-none absolute inset-x-4 bottom-6 border-b border-[#1A1714]/25" />
           </div>
         </div>
 
         {/* Allison Signature Field */}
         <div className={mobileTab === 'allison' ? 'block' : 'hidden sm:block'}>
-          <div className="mb-1 flex items-center justify-between">
-            <span className="text-xs font-semibold text-[#102A4C]">
-              2. Allison Pamela Ardon Segura
+          <div className="mb-1.5 flex items-center justify-between">
+            <span className="font-mono text-[10px] tracking-[0.16em] text-[#1A1714] uppercase">
+              02 · Allison Pamela Ardon Segura
             </span>
             <button
               type="button"
@@ -161,33 +166,33 @@ export function SignaturePadOverlay({
                 allisonPadRef.current?.clear();
                 onSave({ ...currentSignatures, allison: null });
               }}
-              className="text-[11px] text-[#E86F2C] hover:underline cursor-pointer"
+              className="font-mono text-[10px] tracking-[0.14em] text-[#E86F2C] uppercase hover:underline cursor-pointer"
             >
               {t.clear}
             </button>
           </div>
-          <div className="relative overflow-hidden rounded-xl border-2 border-dashed border-[#102A4C]/25 bg-[#F4EFE3]">
+          <div className="relative overflow-hidden border border-[#1A1714]/20 bg-[#FAF7F0]">
             <canvas
               ref={allisonCanvasRef}
               className="h-40 sm:h-28 w-full touch-none cursor-crosshair block"
             />
-            <div className="pointer-events-none absolute inset-x-4 bottom-6 border-b border-[#102A4C]/25" />
+            <div className="pointer-events-none absolute inset-x-4 bottom-6 border-b border-[#1A1714]/25" />
           </div>
         </div>
       </div>
 
-      <div className="mt-3 flex items-center justify-end gap-2">
+      <div className="mt-4 flex items-center justify-end gap-3 border-t border-[#1A1714]/12 pt-4">
         <button
           type="button"
           onClick={onClose}
-          className="min-h-[40px] rounded-xl border border-[#102A4C]/15 px-3.5 py-1.5 text-xs font-medium text-[#102A4C] transition hover:bg-[#102A4C]/5 cursor-pointer"
+          className="min-h-[40px] px-4 py-1.5 font-mono text-[10px] tracking-[0.2em] text-[#6B645B] uppercase transition hover:text-[#1A1714] cursor-pointer"
         >
           {t.cancel}
         </button>
         <button
           type="button"
           onClick={handleApply}
-          className="min-h-[40px] rounded-xl bg-[#E86F2C] px-4 py-1.5 text-xs font-semibold text-white shadow-sm transition hover:bg-[#d86120] cursor-pointer"
+          className="min-h-[40px] border border-[#1A1714] bg-[#1A1714] px-5 py-1.5 font-mono text-[10px] tracking-[0.2em] text-[#F4EFE6] uppercase transition hover:bg-[#102A4C] hover:border-[#102A4C] cursor-pointer"
         >
           {t.apply}
         </button>
