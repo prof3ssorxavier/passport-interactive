@@ -1,110 +1,115 @@
-import { I18N, type CrestStoryTopic, type Language } from '@/constants/i18n';
-import { PASSPORT_ID } from '@/constants/tokens';
+import type { CrestStoryTopic } from '@/constants/i18n';
+import { useLanguage } from '@/context/LanguageContext';
 import type { PageIndex } from '@/types/passport';
 
 export interface HudControlsProps {
-  readonly language: Language;
   readonly currentPage: PageIndex;
   readonly isSigning: boolean;
-  readonly isInspecting: boolean;
+  readonly isValidated: boolean;
+  readonly isRadioPlaying: boolean;
+  readonly activePolaroid: 1 | 2 | null;
+  readonly stampBlockedNotice: boolean;
+  readonly hasInteracted: boolean;
   readonly canGoPrev: boolean;
   readonly canGoNext: boolean;
-  readonly onChangeLanguage: (lang: Language) => void;
   readonly onGoToPage: (page: PageIndex) => void;
   readonly onPrevPage: () => void;
   readonly onNextPage: () => void;
-  readonly onToggleSigning: () => void;
-  readonly onToggleInspecting: () => void;
+  readonly onToggleRadio: () => void;
+  readonly onClosePolaroid: () => void;
   readonly onOpenCrestStory: (topic: CrestStoryTopic) => void;
 }
 
 export function HudControls({
-  language,
   currentPage,
   isSigning,
-  isInspecting,
+  isValidated,
+  isRadioPlaying,
+  activePolaroid,
+  stampBlockedNotice,
+  hasInteracted,
   canGoPrev,
   canGoNext,
-  onChangeLanguage,
   onGoToPage,
   onPrevPage,
   onNextPage,
-  onToggleSigning,
-  onToggleInspecting,
+  onToggleRadio,
+  onClosePolaroid,
   onOpenCrestStory,
 }: HudControlsProps) {
-  const t = I18N[language];
+  const { language, setLanguage, t } = useLanguage();
   const activeMeta = t.pages[currentPage] ?? t.pages[0];
+
+  // Contextual low-opacity italic serif / handwritten whisper
+  let whisperHint: string | null = null;
+  if (stampBlockedNotice) {
+    whisperHint = t.diegeticHints.stampLockedHint;
+  } else if (activePolaroid !== null) {
+    whisperHint = `${t.diegeticHints.polaroidFlip} · ${t.diegeticHints.polaroidClose}`;
+  } else if (currentPage === 1 && !isSigning && !isValidated) {
+    whisperHint = t.diegeticHints.signPrompt;
+  } else if (!hasInteracted) {
+    whisperHint = t.diegeticHints.openCover;
+  }
 
   return (
     <div className="pointer-events-none fixed inset-0 flex flex-col justify-between px-5 pt-[max(1.25rem,env(safe-area-inset-top))] pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:px-8 sm:py-7">
-      {/* Whisper-Quiet Editorial Top Masthead */}
+      {/* Whisper-Quiet Top Bar: Country Title, Optional Radio Status & Discreet PT/ES Switch */}
       <header className="flex items-start justify-between gap-4">
-        <div className="pointer-events-auto">
-          <p className="font-serif text-base sm:text-lg font-medium tracking-[0.14em] text-[#F4EFE6]/95 uppercase leading-none">
-            <span className="hidden sm:inline">{t.countryName}</span>
-            <span className="sm:hidden">Tangerinas</span>
-          </p>
-          <p className="mt-1 font-mono text-[10px] tracking-[0.22em] text-[#C9A84C]/85 uppercase">
-            NO. {PASSPORT_ID}
-          </p>
+        <div className="pointer-events-auto flex flex-col">
+          <span className="font-serif text-sm sm:text-base italic tracking-[0.06em] text-[#F4EFE6]/70">
+            {t.countryName}
+          </span>
+          {isRadioPlaying ? (
+            <button
+              type="button"
+              onClick={onToggleRadio}
+              className="mt-1 flex items-center gap-1.5 text-left font-hand text-base text-[#FFB36B]/85 transition hover:text-[#FFD6A5] cursor-pointer"
+            >
+              <span className="inline-block h-1.5 w-1.5 rounded-full bg-[#FFB36B] animate-pulse" />
+              <span>{t.diegeticHints.radioPlaying}</span>
+            </button>
+          ) : null}
         </div>
 
-        <nav className="pointer-events-auto flex flex-wrap items-center justify-end gap-4 sm:gap-6">
-          {currentPage === 0 ? (
+        <nav className="pointer-events-auto flex items-center gap-4 sm:gap-5">
+          {currentPage === 0 && activePolaroid === null ? (
             <button
               type="button"
               onClick={() => onOpenCrestStory('colibri')}
-              className="min-h-[36px] border-b border-transparent pb-0.5 font-mono text-[10px] sm:text-[11px] tracking-[0.18em] text-[#F4EFE6]/80 uppercase transition hover:border-[#C9A84C] hover:text-[#F4EFE6] cursor-pointer"
+              className="min-h-[34px] font-serif text-sm italic text-[#F4EFE6]/60 transition hover:text-[#F4EFE6] cursor-pointer"
             >
-              {language === 'pt' ? 'Brasão' : 'Escudo'}
+              {t.crestStoryButton}
             </button>
           ) : null}
 
-          {currentPage === 1 ? (
+          {activePolaroid !== null ? (
             <button
               type="button"
-              onClick={onToggleSigning}
-              className={`min-h-[36px] border-b pb-0.5 font-mono text-[10px] sm:text-[11px] tracking-[0.18em] uppercase transition cursor-pointer ${
-                isSigning
-                  ? 'border-[#E86F2C] text-[#E86F2C]'
-                  : 'border-[#C9A84C]/60 text-[#F4EFE6]/90 hover:border-[#C9A84C] hover:text-white'
-              }`}
+              onClick={onClosePolaroid}
+              className="min-h-[34px] font-serif text-sm italic text-[#F4EFE6]/80 transition hover:text-white cursor-pointer"
             >
-              {isSigning ? t.signingActiveButton : t.signButton}
+              ✕ {t.crestStory.close}
             </button>
           ) : null}
 
-          <button
-            type="button"
-            disabled={isSigning}
-            onClick={onToggleInspecting}
-            className={`min-h-[36px] border-b pb-0.5 font-mono text-[10px] sm:text-[11px] tracking-[0.18em] uppercase transition cursor-pointer disabled:opacity-35 ${
-              isInspecting
-                ? 'border-[#C9A84C] text-[#C9A84C]'
-                : 'border-transparent text-[#F4EFE6]/80 hover:border-[#F4EFE6]/60 hover:text-white'
-            }`}
-          >
-            {isInspecting ? t.restOnDeskButton : t.inspectButton}
-          </button>
-
-          {/* Minimalist Language Divider Toggle */}
-          <div className="flex items-center gap-1.5 border-l border-[#F4EFE6]/20 pl-4 font-mono text-[10px] tracking-[0.2em]">
+          {/* Discreet Corner PT / ES Toggle */}
+          <div className="flex items-center gap-1.5 border-l border-[#F4EFE6]/15 pl-3.5 font-mono text-[10px] tracking-[0.2em]">
             <button
               type="button"
-              onClick={() => onChangeLanguage('pt')}
+              onClick={() => setLanguage('pt')}
               className={`min-h-[32px] transition cursor-pointer ${
-                language === 'pt' ? 'text-[#C9A84C]' : 'text-[#F4EFE6]/45 hover:text-[#F4EFE6]'
+                language === 'pt' ? 'text-[#D4AF37]' : 'text-[#F4EFE6]/40 hover:text-[#F4EFE6]/80'
               }`}
             >
               PT
             </button>
-            <span className="text-[#F4EFE6]/25">/</span>
+            <span className="text-[#F4EFE6]/20">/</span>
             <button
               type="button"
-              onClick={() => onChangeLanguage('es')}
+              onClick={() => setLanguage('es')}
               className={`min-h-[32px] transition cursor-pointer ${
-                language === 'es' ? 'text-[#C9A84C]' : 'text-[#F4EFE6]/45 hover:text-[#F4EFE6]'
+                language === 'es' ? 'text-[#D4AF37]' : 'text-[#F4EFE6]/40 hover:text-[#F4EFE6]/80'
               }`}
             >
               ES
@@ -113,61 +118,70 @@ export function HudControls({
         </nav>
       </header>
 
-      {/* Architectural Editorial Bottom Page Ruler */}
-      <footer className="flex flex-col items-center gap-3">
-        {activeMeta ? (
-          <div className="flex items-center gap-3 font-mono text-[10px] tracking-[0.22em] text-[#F4EFE6]/70 uppercase">
-            <span className="text-[#C9A84C]">0{currentPage} / 03</span>
-            <span className="h-px w-5 bg-[#F4EFE6]/25" />
-            <span className="text-[#F4EFE6]/90">{activeMeta.label}</span>
+      {/* Whisper-Quiet Bottom Diegetic Prompts & Minimal Page Dots */}
+      <footer className="flex flex-col items-center gap-2.5">
+        {whisperHint ? (
+          <p
+            className={`max-w-md text-center font-serif text-sm sm:text-base italic transition-opacity duration-500 ${
+              stampBlockedNotice ? 'text-[#FFB36B]' : 'text-[#F4EFE6]/70'
+            }`}
+          >
+            {whisperHint}
+          </p>
+        ) : null}
+
+        {activePolaroid === null && !isSigning ? (
+          <div className="pointer-events-auto flex items-center gap-4">
+            <button
+              type="button"
+              onClick={onPrevPage}
+              disabled={!canGoPrev}
+              aria-label={t.prevButton}
+              className="min-h-[40px] min-w-[36px] font-serif text-base text-[#F4EFE6]/55 transition hover:text-[#D4AF37] disabled:opacity-20 disabled:cursor-not-allowed cursor-pointer"
+            >
+              ←
+            </button>
+
+            <div className="flex items-center gap-3">
+              {t.pages.map((page) => {
+                const isActive = page.index === currentPage;
+                return (
+                  <button
+                    key={page.index}
+                    type="button"
+                    onClick={() => onGoToPage(page.index)}
+                    aria-label={page.label}
+                    className={`group flex min-h-[36px] items-center gap-1.5 px-1 transition cursor-pointer ${
+                      isActive ? 'text-[#F4EFE6]/90' : 'text-[#F4EFE6]/35 hover:text-[#F4EFE6]/70'
+                    }`}
+                  >
+                    <span
+                      className={`block h-1.5 rounded-full transition-all duration-300 ${
+                        isActive ? 'w-5 bg-[#D4AF37]' : 'w-1.5 bg-[#F4EFE6]/35 group-hover:bg-[#F4EFE6]/65'
+                      }`}
+                    />
+                  </button>
+                );
+              })}
+            </div>
+
+            <button
+              type="button"
+              onClick={onNextPage}
+              disabled={!canGoNext}
+              aria-label={t.nextButton}
+              className="min-h-[40px] min-w-[36px] font-serif text-base text-[#F4EFE6]/55 transition hover:text-[#D4AF37] disabled:opacity-20 disabled:cursor-not-allowed cursor-pointer"
+            >
+              →
+            </button>
           </div>
         ) : null}
 
-        <div className="pointer-events-auto flex w-full max-w-md items-center justify-between border-t border-[#F4EFE6]/18 pt-2.5">
-          <button
-            type="button"
-            onClick={onPrevPage}
-            disabled={!canGoPrev || isSigning}
-            aria-label={t.prevButton}
-            className="min-h-[44px] px-2 font-mono text-[11px] tracking-[0.16em] text-[#F4EFE6]/75 uppercase transition hover:text-[#C9A84C] disabled:opacity-25 disabled:cursor-not-allowed cursor-pointer"
-          >
-            ←
-          </button>
-
-          <div className="flex flex-1 items-center justify-around px-2">
-            {t.pages.map((page) => {
-              const isActive = page.index === currentPage;
-              return (
-                <button
-                  key={page.index}
-                  type="button"
-                  disabled={isSigning}
-                  onClick={() => onGoToPage(page.index)}
-                  className={`relative flex min-h-[44px] flex-col items-center justify-center px-2 font-mono text-[10px] sm:text-[11px] tracking-[0.16em] uppercase transition cursor-pointer disabled:opacity-35 ${
-                    isActive ? 'text-[#F4EFE6]' : 'text-[#F4EFE6]/45 hover:text-[#F4EFE6]/80'
-                  }`}
-                >
-                  <span>{page.shortLabel}</span>
-                  <span
-                    className={`mt-1.5 h-px transition-all duration-300 ${
-                      isActive ? 'w-full bg-[#C9A84C]' : 'w-0 bg-transparent'
-                    }`}
-                  />
-                </button>
-              );
-            })}
-          </div>
-
-          <button
-            type="button"
-            onClick={onNextPage}
-            disabled={!canGoNext || isSigning}
-            aria-label={t.nextButton}
-            className="min-h-[44px] px-2 font-mono text-[11px] tracking-[0.16em] text-[#F4EFE6]/75 uppercase transition hover:text-[#C9A84C] disabled:opacity-25 disabled:cursor-not-allowed cursor-pointer"
-          >
-            →
-          </button>
-        </div>
+        {activeMeta && activePolaroid === null && !isSigning ? (
+          <span className="font-hand text-sm tracking-[0.04em] text-[#F4EFE6]/45">
+            {activeMeta.label}
+          </span>
+        ) : null}
       </footer>
     </div>
   );

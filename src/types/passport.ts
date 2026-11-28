@@ -39,6 +39,6 @@ export interface PassportTextures {
   readonly page2Recto: THREE.CanvasTexture;
   readonly page2Verso: THREE.CanvasTexture;
   readonly page3Recto: THREE.CanvasTexture;
-  /** Redraws the inside-cover signature page with both Marcos & Allison signatures. */
-  readonly setDualSignatures: (sigs: DualSignatures) => Promise<void>;
+  /** Redraws Page 01 with Marcos (left) & Allison (right) signatures plus optional VALIDADO seal. */
+  readonly setDualSignatures: (sigs: DualSignatures, isValidated: boolean) => Promise<void>;
 }

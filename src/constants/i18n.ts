@@ -10,6 +10,12 @@ export interface PageTranslation {
   readonly description: string;
 }
 
+export interface PolaroidNote {
+  readonly caption: string;
+  readonly date: string;
+  readonly backNote: readonly string[];
+}
+
 export interface Translations {
   readonly langName: string;
   readonly countryName: string;
@@ -27,9 +33,34 @@ export interface Translations {
   readonly pages: readonly PageTranslation[];
   readonly hotspotColibri: string;
   readonly hotspotTangerine: string;
+  readonly diegeticHints: {
+    readonly openCover: string;
+    readonly exploreDesk: string;
+    readonly signPrompt: string;
+    readonly stampPrompt: string;
+    readonly stampLockedHint: string;
+    readonly signHereBadge: string;
+    readonly redoSignatureBadge: string;
+    readonly polaroidFlip: string;
+    readonly polaroidClose: string;
+    readonly radioPlaying: string;
+    readonly radioPaused: string;
+  };
+  readonly polaroids: readonly [PolaroidNote, PolaroidNote];
+  readonly validationStamp: {
+    readonly label: string;
+    readonly sublabel: string;
+  };
+  readonly diplomaticLetter: {
+    readonly greeting: string;
+    readonly lines: readonly string[];
+    readonly closing: string;
+  };
   readonly signatureModal: {
     readonly title: string;
     readonly subtitle: string;
+    readonly marcosSignedLabel: string;
+    readonly allisonPromptLabel: string;
     readonly clear: string;
     readonly cancel: string;
     readonly apply: string;
@@ -87,13 +118,13 @@ export const I18N: Record<Language, Translations> = {
     countryLine2: 'TANGERINAS',
     passportTitle: 'PASSAPORTE',
     passportNoLabel: 'PASSAPORTE Nº',
-    inspectButton: 'Pegar & Inspecionar',
-    restOnDeskButton: 'Pousar na Mesa',
-    signButton: 'Assinar Passaporte',
-    signingActiveButton: 'Assinando (Câmera Travada)',
-    crestStoryButton: 'História do Brasão',
-    prevButton: '← Anterior',
-    nextButton: 'Próxima →',
+    inspectButton: 'Inspecionar',
+    restOnDeskButton: 'Pousar',
+    signButton: 'Assinar',
+    signingActiveButton: 'Assinando',
+    crestStoryButton: 'Brasão',
+    prevButton: 'Anterior',
+    nextButton: 'Próxima',
     pages: [
       {
         index: 0,
@@ -122,12 +153,69 @@ export const I18N: Record<Language, Translations> = {
     ],
     hotspotColibri: 'O Colibri',
     hotspotTangerine: 'A Tangerina',
+    diegeticHints: {
+      openCover: 'Toque na borda da capa para abrir • ou explore os objetos sobre a mesa',
+      exploreDesk: 'Clique no rádio para tocar Tangerina, no carimbo ou nas Polaroids',
+      signPrompt: 'Allison, toque no campo de assinatura na Página 01 para validar',
+      stampPrompt: 'Toque no carimbo de madeira para validar o passaporte',
+      stampLockedHint: 'Assine a Página 01 primeiro para destravar o carimbo',
+      signHereBadge: 'Assinar aqui',
+      redoSignatureBadge: 'Refazer assinatura',
+      polaroidFlip: 'Toque na foto para virar e ler o verso',
+      polaroidClose: 'Toque fora para devolver à mesa',
+      radioPlaying: 'Tocando: Tangerina',
+      radioPaused: 'Tocar: Tangerina',
+    },
+    polaroids: [
+      {
+        caption: 'Nosso sorriso favorito',
+        date: '06.08.2026',
+        backNote: [
+          'Entre o Brasil e Honduras,',
+          'cada quilômetro valeu a pena',
+          'só para ver esse sorriso de perto.',
+          '— Com todo amor, Marcos',
+        ],
+      },
+      {
+        caption: 'Arco de Santa Catalina',
+        date: 'Outubro 2026',
+        backNote: [
+          'Antigua Guatemala, onde o tempo',
+          'parou sob o Volcán de Agua.',
+          'O começo oficial da nossa',
+          'República das Tangerinas.',
+        ],
+      },
+    ],
+    validationStamp: {
+      label: 'VALIDADO',
+      sublabel: '06 AGO 2026 • TNG',
+    },
+    diplomaticLetter: {
+      greeting: 'Meu amor,',
+      lines: [
+        'Este passaporte não tem data de validade, porque o destino',
+        'mais bonito da minha vida é caminhar ao seu lado.',
+        '',
+        'De Cabo de Santo Agostinho até Honduras, de Antigua até',
+        'o nosso novo lar em Santo Domingo, cada carimbo aqui',
+        'guarda a certeza de que casa é onde você está.',
+        '',
+        'Que a nossa República das Tangerinas seja sempre cheia',
+        'de doçura na união, leveza como o voo dos colibris e',
+        'infinitas novas páginas para preenchermos juntos.',
+      ],
+      closing: 'Para toda a vida,',
+    },
     signatureModal: {
-      title: 'Assinaturas dos Titulares',
-      subtitle: 'Câmera 3D travada (Touch Isolation) — cada titular pode assinar no seu campo abaixo',
+      title: 'Assinatura de Allison',
+      subtitle: 'Câmera travada — assine com o dedo ou mouse ao lado da assinatura de Marcos',
+      marcosSignedLabel: 'Marcos da Silva Xavier (Assinado)',
+      allisonPromptLabel: 'Allison Pamela Ardon Segura — Assine aqui',
       clear: 'Limpar',
       cancel: 'Cancelar',
-      apply: 'Aplicar no Passaporte',
+      apply: 'Confirmar & Carimbar',
     },
     crestStory: {
       title: 'O Brasão da República das Tangerinas',
@@ -180,13 +268,13 @@ export const I18N: Record<Language, Translations> = {
     countryLine2: 'TANGERINAS',
     passportTitle: 'PASAPORTE',
     passportNoLabel: 'PASAPORTE Nº',
-    inspectButton: 'Tomar e Inspeccionar',
-    restOnDeskButton: 'Dejar en la Mesa',
-    signButton: 'Firmar Pasaporte',
-    signingActiveButton: 'Firmando (Cámara Bloqueada)',
-    crestStoryButton: 'Historia del Escudo',
-    prevButton: '← Anterior',
-    nextButton: 'Siguiente →',
+    inspectButton: 'Inspeccionar',
+    restOnDeskButton: 'Dejar',
+    signButton: 'Firmar',
+    signingActiveButton: 'Firmando',
+    crestStoryButton: 'Escudo',
+    prevButton: 'Anterior',
+    nextButton: 'Siguiente',
     pages: [
       {
         index: 0,
@@ -215,12 +303,69 @@ export const I18N: Record<Language, Translations> = {
     ],
     hotspotColibri: 'El Colibrí',
     hotspotTangerine: 'La Mandarina',
+    diegeticHints: {
+      openCover: 'Toca el borde de la portada para abrir • o explora los objetos de la mesa',
+      exploreDesk: 'Toca la radio para escuchar Tangerina, el sello o las Polaroids',
+      signPrompt: 'Allison, toca el espacio de firma en la Página 01 para validar',
+      stampPrompt: 'Toca el sello de madera para validar el pasaporte',
+      stampLockedHint: 'Firma la Página 01 primero para desbloquear el sello',
+      signHereBadge: 'Firmar aquí',
+      redoSignatureBadge: 'Rehacer firma',
+      polaroidFlip: 'Toca la foto para girarla y leer el reverso',
+      polaroidClose: 'Toca fuera para devolverla a la mesa',
+      radioPlaying: 'Sonando: Tangerina',
+      radioPaused: 'Escuchar: Tangerina',
+    },
+    polaroids: [
+      {
+        caption: 'Nuestra sonrisa favorita',
+        date: '06.08.2026',
+        backNote: [
+          'Entre Brasil y Honduras,',
+          'cada kilómetro valió la pena',
+          'solo por ver esa sonrisa de cerca.',
+          '— Con todo mi amor, Marcos',
+        ],
+      },
+      {
+        caption: 'Arco de Santa Catalina',
+        date: 'Octubre 2026',
+        backNote: [
+          'Antigua Guatemala, donde el tiempo',
+          'se detuvo bajo el Volcán de Agua.',
+          'El comienzo oficial de nuestra',
+          'República de las Tangerinas.',
+        ],
+      },
+    ],
+    validationStamp: {
+      label: 'VALIDATED',
+      sublabel: '06 AUG 2026 • TNG',
+    },
+    diplomaticLetter: {
+      greeting: 'Mi amor,',
+      lines: [
+        'Este pasaporte no tiene fecha de caducidad, porque el destino',
+        'más hermoso de mi vida es caminar a tu lado.',
+        '',
+        'Desde Cabo de Santo Agostinho hasta Honduras, de Antigua',
+        'hasta nuestro nuevo hogar en Santo Domingo, cada sello aquí',
+        'guarda la certeza de que hogar es donde estás tú.',
+        '',
+        'Que nuestra República de las Tangerinas esté siempre llena',
+        'de dulzura en la unión, ligereza como el vuelo de los colibríes',
+        'e infinitas páginas nuevas para llenar juntos.',
+      ],
+      closing: 'Para toda la vida,',
+    },
     signatureModal: {
-      title: 'Firmas de los Titulares',
-      subtitle: 'Cámara 3D bloqueada (Touch Isolation) — cada titular puede firmar en su espacio',
+      title: 'Firma de Allison',
+      subtitle: 'Cámara bloqueada — firma con tu dedo o ratón junto a la firma de Marcos',
+      marcosSignedLabel: 'Marcos da Silva Xavier (Firmado)',
+      allisonPromptLabel: 'Allison Pamela Ardon Segura — Firma aquí',
       clear: 'Borrar',
       cancel: 'Cancelar',
-      apply: 'Aplicar al Pasaporte',
+      apply: 'Confirmar y Sellar',
     },
     crestStory: {
       title: 'El Escudo de la República de las Tangerinas',
@@ -263,7 +408,7 @@ export const I18N: Record<Language, Translations> = {
       sdqCityLabel: 'CIUDAD / CITY',
       sdqClassLabel: 'CATEGORÍA / CLASS',
       sdqClassValue: 'RESIDENCIA PERMANENTE',
-      sdqStatusValue: 'APROBADO • MÚLTIPLES ENTRADAS',
+      sdqStatusValue: 'APROBADO • MÚLTIPLAS ENTRADAS',
     },
   },
 };

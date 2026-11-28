@@ -5,11 +5,12 @@ import { HudControls } from '@/components/ui/HudControls';
 import { IntroOverlay } from '@/components/ui/IntroOverlay';
 import { SignaturePadOverlay } from '@/components/ui/SignaturePadOverlay';
 import type { CrestStoryTopic, Language } from '@/constants/i18n';
+import { useLanguage } from '@/context/LanguageContext';
 import { useDeviceProfile } from '@/hooks/useDeviceProfile';
 import { usePassportState } from '@/hooks/usePassportState';
 
 export function App() {
-  const [language, setLanguage] = useState<Language>('pt');
+  const { language, setLanguage } = useLanguage();
   const [hasEntered, setHasEntered] = useState<boolean>(false);
   const [isSceneReady, setIsSceneReady] = useState<boolean>(false);
   const [storyTopic, setStoryTopic] = useState<CrestStoryTopic | null>(null);
@@ -19,10 +20,21 @@ export function App() {
     currentPage,
     isSigning,
     isInspecting,
+    isValidated,
+    isRadioPlaying,
+    activePolaroid,
+    stampPressCount,
+    stampShakeCount,
+    stampBlockedNotice,
+    hasInteracted,
     signatures,
     setIsSigning,
     setIsInspecting,
-    setSignatures,
+    setActivePolaroid,
+    clearAllisonSignature,
+    confirmSignatureAndStamp,
+    triggerWoodenStamp,
+    toggleRadio,
     goToPage,
     nextPage,
     prevPage,
@@ -40,44 +52,57 @@ export function App() {
   };
 
   return (
-    <main className="relative h-dvh w-screen overflow-hidden bg-[#1B1815]">
+    <main className="relative h-dvh w-screen overflow-hidden bg-[#1B1612]">
       <PassportScene
         language={language}
         currentPage={currentPage}
         isSigning={isSigning || storyTopic !== null}
         isInspecting={isInspecting}
-        showHotspots={hasEntered && currentPage === 0 && storyTopic === null}
+        isValidated={isValidated}
+        isRadioPlaying={isRadioPlaying}
+        activePolaroid={activePolaroid}
+        stampPressCount={stampPressCount}
+        stampShakeCount={stampShakeCount}
+        showHotspots={hasEntered && currentPage === 0 && storyTopic === null && activePolaroid === null}
+        showDiegeticBadges={hasEntered && storyTopic === null && activePolaroid === null}
         device={device}
         signatures={signatures}
         onNextPage={nextPage}
         onPrevPage={prevPage}
+        onOpenSigning={() => setIsSigning(true)}
+        onToggleInspecting={() => setIsInspecting(!isInspecting)}
         onOpenCrestStory={setStoryTopic}
+        onTriggerStamp={triggerWoodenStamp}
+        onToggleRadio={toggleRadio}
+        onSelectPolaroid={setActivePolaroid}
         onReady={handleSceneReady}
       />
 
       {hasEntered ? (
         <HudControls
-          language={language}
           currentPage={currentPage}
           isSigning={isSigning}
-          isInspecting={isInspecting}
+          isValidated={isValidated}
+          isRadioPlaying={isRadioPlaying}
+          activePolaroid={activePolaroid}
+          stampBlockedNotice={stampBlockedNotice}
+          hasInteracted={hasInteracted}
           canGoPrev={canGoPrev}
           canGoNext={canGoNext}
-          onChangeLanguage={setLanguage}
           onGoToPage={goToPage}
           onPrevPage={prevPage}
           onNextPage={nextPage}
-          onToggleSigning={() => setIsSigning(!isSigning)}
-          onToggleInspecting={() => setIsInspecting(!isInspecting)}
+          onToggleRadio={toggleRadio}
+          onClosePolaroid={() => setActivePolaroid(null)}
           onOpenCrestStory={setStoryTopic}
         />
       ) : null}
 
       <SignaturePadOverlay
-        language={language}
         isOpen={hasEntered && isSigning && currentPage === 1}
         currentSignatures={signatures}
-        onSave={setSignatures}
+        onConfirm={confirmSignatureAndStamp}
+        onClearAllison={clearAllisonSignature}
         onClose={() => setIsSigning(false)}
       />
 

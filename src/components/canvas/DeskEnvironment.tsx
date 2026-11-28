@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { COLORS } from '@/constants/tokens';
 import { assetUrl } from '@/utils/assetUrl';
 import { CustomGlbProp } from './CustomGlbProp';
+import { DiegeticProps, type DiegeticPropsProps } from './DiegeticProps';
 
 function createStonewareTexture(): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
@@ -136,6 +137,18 @@ function createLeafGoboAlphaTexture(): THREE.CanvasTexture {
       ctx.fill();
       ctx.restore();
     }
+    // Keep center sunlit clear so the passport pages stay bright & razor-sharp,
+    // while projecting organic swaying tangerine-leaf shadows around the outer desk
+    ctx.globalCompositeOperation = 'destination-out';
+    const clearCenter = ctx.createRadialGradient(256, 256, 55, 256, 256, 170);
+    clearCenter.addColorStop(0, 'rgba(0,0,0,1)');
+    clearCenter.addColorStop(0.68, 'rgba(0,0,0,0.85)');
+    clearCenter.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = clearCenter;
+    ctx.beginPath();
+    ctx.arc(256, 256, 170, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.globalCompositeOperation = 'source-over';
   }
   const tex = new THREE.CanvasTexture(canvas);
   return tex;
@@ -192,10 +205,14 @@ function DeskProps({
   stonewareMap,
   peelMap,
   peelBump,
+  leatherNor,
+  leatherRough,
 }: {
   readonly stonewareMap: THREE.CanvasTexture;
   readonly peelMap: THREE.CanvasTexture;
   readonly peelBump: THREE.CanvasTexture;
+  readonly leatherNor: THREE.Texture;
+  readonly leatherRough: THREE.Texture;
 }) {
   const steamRef = useRef<THREE.Group>(null);
 
@@ -234,10 +251,17 @@ function DeskProps({
 
   return (
     <group>
-      {/* Matte Espresso-Charcoal Leather Desk Blotter framing the Passport */}
+      {/* Real Photographed Espresso Leather Desk Blotter framing the Passport */}
       <mesh position={[0, 0.004, 0.25]} receiveShadow>
         <boxGeometry args={[5.45, 0.008, 3.88]} />
-        <meshStandardMaterial color="#1F232A" roughness={0.9} metalness={0.04} />
+        <meshStandardMaterial
+          color="#231D1A"
+          normalMap={leatherNor}
+          normalScale={new THREE.Vector2(0.45, 0.45)}
+          roughnessMap={leatherRough}
+          roughness={0.86}
+          metalness={0.04}
+        />
       </mesh>
 
       {/* 1. Real Poly Haven Porcelain Teacup & Saucer on Cork Coaster */}
@@ -375,11 +399,21 @@ function DeskProps({
  * Seamless photographed Poly Haven Walnut surface dissolving smoothly into warm studio fog
  * (zero boxy walls, zero broken plaster UVs), bathed in animated dappled tangerine-leaf sunlight.
  */
-export function DeskEnvironment() {
-  const { walnutDiff, walnutNor, walnutRough } = useTexture({
+export function DeskEnvironment({
+  isRadioPlaying,
+  activePolaroid,
+  stampPressCount,
+  stampShakeCount,
+  onTriggerStamp,
+  onToggleRadio,
+  onSelectPolaroid,
+}: DiegeticPropsProps) {
+  const { walnutDiff, walnutNor, walnutRough, leatherNor, leatherRough } = useTexture({
     walnutDiff: assetUrl('textures/walnut/diff.jpg'),
     walnutNor: assetUrl('textures/walnut/nor.jpg'),
     walnutRough: assetUrl('textures/walnut/rough.jpg'),
+    leatherNor: assetUrl('textures/leather/nor.jpg'),
+    leatherRough: assetUrl('textures/leather/rough.jpg'),
   });
 
   const walnutProps = useMemo(() => {
@@ -390,12 +424,18 @@ export function DeskEnvironment() {
       t.repeat.set(5, 5);
       t.anisotropy = 8;
     });
+    [leatherNor, leatherRough].forEach((t) => {
+      t.wrapS = THREE.RepeatWrapping;
+      t.wrapT = THREE.RepeatWrapping;
+      t.repeat.set(4, 3);
+      t.anisotropy = 8;
+    });
     return {
       map: walnutDiff,
       normalMap: walnutNor,
       roughnessMap: walnutRough,
     };
-  }, [walnutDiff, walnutNor, walnutRough]);
+  }, [walnutDiff, walnutNor, walnutRough, leatherNor, leatherRough]);
 
   const stonewareMap = useMemo(() => createStonewareTexture(), []);
   const peelTextures = useMemo(() => createTangerinePeelTextures(), []);
@@ -411,7 +451,16 @@ export function DeskEnvironment() {
   return (
     <group>
       {/* Expansive Seamless Photographed Walnut Tabletop dissolving into studio fog */}
-      <mesh position={[0, 0, 0]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
+      <mesh
+        position={[0, 0, 0]}
+        rotation={[-Math.PI / 2, 0, 0]}
+        receiveShadow
+        onClick={() => {
+          if (activePolaroid !== null) {
+            onSelectPolaroid(null);
+          }
+        }}
+      >
         <planeGeometry args={[32, 32]} />
         <meshStandardMaterial {...walnutProps} roughness={0.76} metalness={0.04} />
       </mesh>
@@ -424,6 +473,19 @@ export function DeskEnvironment() {
         stonewareMap={stonewareMap}
         peelMap={peelTextures.map}
         peelBump={peelTextures.bumpMap}
+        leatherNor={leatherNor}
+        leatherRough={leatherRough}
+      />
+
+      {/* Interactive Diegetic Desk Props: Wooden Stamp, Vintage Vinyl Radio & 2 Polaroids */}
+      <DiegeticProps
+        isRadioPlaying={isRadioPlaying}
+        activePolaroid={activePolaroid}
+        stampPressCount={stampPressCount}
+        stampShakeCount={stampShakeCount}
+        onTriggerStamp={onTriggerStamp}
+        onToggleRadio={onToggleRadio}
+        onSelectPolaroid={onSelectPolaroid}
       />
     </group>
   );

@@ -1,5 +1,5 @@
 import { Suspense, useEffect, useRef } from 'react';
-import { ContactShadows, Environment, OrbitControls } from '@react-three/drei';
+import { ContactShadows, Environment, OrbitControls, Sparkles } from '@react-three/drei';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib';
@@ -14,40 +14,57 @@ export interface PassportSceneProps {
   readonly currentPage: PageIndex;
   readonly isSigning: boolean;
   readonly isInspecting: boolean;
+  readonly isValidated: boolean;
+  readonly isRadioPlaying: boolean;
+  readonly activePolaroid: 1 | 2 | null;
+  readonly stampPressCount: number;
+  readonly stampShakeCount: number;
   readonly showHotspots: boolean;
+  readonly showDiegeticBadges: boolean;
   readonly device: DeviceProfile;
   readonly signatures: DualSignatures;
   readonly onNextPage: () => void;
   readonly onPrevPage: () => void;
+  readonly onOpenSigning: () => void;
+  readonly onToggleInspecting: () => void;
   readonly onOpenCrestStory: (topic: CrestStoryTopic) => void;
+  readonly onTriggerStamp: () => void;
+  readonly onToggleRadio: () => void;
+  readonly onSelectPolaroid: (id: 1 | 2 | null) => void;
   readonly onReady: () => void;
 }
 
-const DESK_CAM_CLOSED = new THREE.Vector3(0.3, 4.95, 2.35);
-const DESK_CAM_OPEN = new THREE.Vector3(0, 5.55, 2.25);
-const DESK_TARGET = new THREE.Vector3(0, 0.06, 0.25);
+const DESK_CAM_CLOSED = new THREE.Vector3(0.28, 4.45, 2.25);
+const DESK_CAM_OPEN = new THREE.Vector3(0, 3.85, 1.48);
+const DESK_TARGET = new THREE.Vector3(0, 0.06, 0.22);
+
+const SIGN_CAM_CLOSEUP = new THREE.Vector3(0.75, 3.25, 1.85);
+const SIGN_TARGET = new THREE.Vector3(0.82, 0.08, 0.55);
 
 const INSPECT_CAM_CLOSED = new THREE.Vector3(0.45, 2.15, 5.05);
 const INSPECT_CAM_OPEN = new THREE.Vector3(0, 2.15, 5.55);
 const INSPECT_TARGET = new THREE.Vector3(0, 2.05, 0.65);
 
 /**
- * Computes aspect-aware camera positions so both closed covers and wide two-page spreads
- * frame cleanly inside portrait smartphone screens without clipping either page.
+ * Computes aspect-aware camera positions so both closed covers, wide two-page spreads,
+ * and signature close-ups frame cleanly inside portrait smartphone screens.
  */
 function getResponsiveCamPos(
   baseCam: THREE.Vector3,
   target: THREE.Vector3,
   aspect: number,
   isOpen: boolean,
+  isSigningCloseup: boolean,
 ): THREE.Vector3 {
   if (aspect >= 0.95) {
     return baseCam;
   }
   const safeAspect = Math.max(0.42, aspect);
-  const scale = isOpen
-    ? Math.max(1, 1.12 / safeAspect)
-    : Math.max(1, 0.88 / safeAspect);
+  const scale = isSigningCloseup
+    ? Math.max(1, 0.92 / safeAspect)
+    : isOpen
+      ? Math.max(1, 1.12 / safeAspect)
+      : Math.max(1, 0.88 / safeAspect);
 
   return baseCam.clone().sub(target).multiplyScalar(scale).add(target);
 }
@@ -55,12 +72,14 @@ function getResponsiveCamPos(
 function CameraRig({
   currentPage,
   isInspecting,
+  isSigning,
   aspect,
   controlsRef,
   userInteractingRef,
 }: {
   readonly currentPage: PageIndex;
   readonly isInspecting: boolean;
+  readonly isSigning: boolean;
   readonly aspect: number;
   readonly controlsRef: React.RefObject<OrbitControlsImpl | null>;
   readonly userInteractingRef: React.MutableRefObject<boolean>;
@@ -70,6 +89,7 @@ function CameraRig({
   const prevStateRef = useRef({
     open: currentPage > 0,
     inspecting: isInspecting,
+    signing: isSigning,
     aspect,
   });
 
@@ -78,27 +98,37 @@ function CameraRig({
     if (
       open !== prevStateRef.current.open ||
       isInspecting !== prevStateRef.current.inspecting ||
+      isSigning !== prevStateRef.current.signing ||
       Math.abs(aspect - prevStateRef.current.aspect) > 0.05
     ) {
-      prevStateRef.current = { open, inspecting: isInspecting, aspect };
+      prevStateRef.current = { open, inspecting: isInspecting, signing: isSigning, aspect };
       isTransitioningRef.current = true;
     }
-  }, [currentPage, isInspecting, aspect]);
+  }, [currentPage, isInspecting, isSigning, aspect]);
 
   useFrame(() => {
     if (!isTransitioningRef.current || userInteractingRef.current) return;
 
     const isOpen = currentPage > 0;
-    const baseCam = isInspecting
-      ? isOpen
-        ? INSPECT_CAM_OPEN
-        : INSPECT_CAM_CLOSED
-      : isOpen
-        ? DESK_CAM_OPEN
-        : DESK_CAM_CLOSED;
+    const isSigningCloseup = isSigning && currentPage === 1 && !isInspecting;
 
-    const targetLook = isInspecting ? INSPECT_TARGET : DESK_TARGET;
-    const targetCam = getResponsiveCamPos(baseCam, targetLook, aspect, isOpen);
+    const baseCam = isSigningCloseup
+      ? SIGN_CAM_CLOSEUP
+      : isInspecting
+        ? isOpen
+          ? INSPECT_CAM_OPEN
+          : INSPECT_CAM_CLOSED
+        : isOpen
+          ? DESK_CAM_OPEN
+          : DESK_CAM_CLOSED;
+
+    const targetLook = isSigningCloseup
+      ? SIGN_TARGET
+      : isInspecting
+        ? INSPECT_TARGET
+        : DESK_TARGET;
+
+    const targetCam = getResponsiveCamPos(baseCam, targetLook, aspect, isOpen, isSigningCloseup);
 
     camera.position.lerp(targetCam, 0.08);
     if (controlsRef.current) {
@@ -122,18 +152,29 @@ export function PassportScene({
   currentPage,
   isSigning,
   isInspecting,
+  isValidated,
+  isRadioPlaying,
+  activePolaroid,
+  stampPressCount,
+  stampShakeCount,
   showHotspots,
+  showDiegeticBadges,
   device,
   signatures,
   onNextPage,
   onPrevPage,
+  onOpenSigning,
+  onToggleInspecting,
   onOpenCrestStory,
+  onTriggerStamp,
+  onToggleRadio,
+  onSelectPolaroid,
   onReady,
 }: PassportSceneProps) {
   const userInteractingRef = useRef(false);
   const controlsRef = useRef<OrbitControlsImpl | null>(null);
 
-  const initialCam = getResponsiveCamPos(DESK_CAM_CLOSED, DESK_TARGET, device.aspect, false);
+  const initialCam = getResponsiveCamPos(DESK_CAM_CLOSED, DESK_TARGET, device.aspect, false, false);
 
   return (
     <div className="h-full w-full">
@@ -148,20 +189,25 @@ export function PassportScene({
           antialias: true,
           powerPreference: 'high-performance',
           toneMapping: THREE.ACESFilmicToneMapping,
-          toneMappingExposure: 0.92,
+          toneMappingExposure: 0.96,
+        }}
+        onPointerMissed={() => {
+          if (activePolaroid !== null) {
+            onSelectPolaroid(null);
+          }
         }}
       >
-        {/* Warm editorial studio atmosphere — desk edges dissolve smoothly into infinite depth */}
-        <color attach="background" args={['#1B1815']} />
-        <fog attach="fog" args={['#1B1815', 7.5, 16.5]} />
+        {/* Warm editorial golden-hour studio atmosphere */}
+        <color attach="background" args={['#1B1612']} />
+        <fog attach="fog" args={['#1B1612', 8.0, 17.0]} />
 
-        <ambientLight intensity={0.34} color="#FFF4E4" />
+        <ambientLight intensity={0.28} color="#FFF4E6" />
 
-        {/* Golden afternoon sunlight casting animated dappled tangerine-leaf shadows across the desk */}
+        {/* Raking late-afternoon golden-hour sunlight (#FFB878) — skims across walnut grain & gold foil without blowing out flat paper */}
         <directionalLight
-          position={[2.4, 7.2, -3.2]}
-          intensity={1.55}
-          color="#FFE4B8"
+          position={[4.6, 4.4, -3.2]}
+          intensity={1.25}
+          color="#FFB878"
           castShadow
           shadow-mapSize={[device.shadowMapSize, device.shadowMapSize]}
           shadow-camera-near={1}
@@ -174,34 +220,58 @@ export function PassportScene({
           shadow-radius={4}
         />
 
-        {/* Soft overhead photographic fill so passport text & gold foil stay luminous and crisp */}
-        <directionalLight position={[2.2, 5.8, 4.2]} intensity={0.78} color="#F8F6F2" />
-        <pointLight position={[-3.2, 2.8, 3.2]} intensity={0.55} color="#FFEBC2" />
+        {/* Gentle front-angled fill so both flat and lifted pages stay evenly legible without glare */}
+        <directionalLight position={[1.2, 3.6, 4.8]} intensity={0.44} color="#FFFBF4" />
+        <pointLight position={[-3.2, 2.8, 3.2]} intensity={0.45} color="#FFD7A3" />
+
+        {/* Subtle golden-hour floating dust motes catching afternoon sunlight */}
+        <Sparkles
+          count={device.isMobile ? 24 : 44}
+          scale={[9.5, 4.0, 7.5]}
+          position={[0, 1.9, 0.2]}
+          size={1.6}
+          speed={0.2}
+          opacity={0.15}
+          color="#FFE1B8"
+        />
 
         <CameraRig
           currentPage={currentPage}
           isInspecting={isInspecting}
+          isSigning={isSigning}
           aspect={device.aspect}
           controlsRef={controlsRef}
           userInteractingRef={userInteractingRef}
         />
 
         <Suspense fallback={null}>
-          <Environment preset="studio" environmentIntensity={0.38} />
+          <Environment preset="studio" environmentIntensity={0.42} />
 
-          <DeskEnvironment />
+          <DeskEnvironment
+            isRadioPlaying={isRadioPlaying}
+            activePolaroid={activePolaroid}
+            stampPressCount={stampPressCount}
+            stampShakeCount={stampShakeCount}
+            onTriggerStamp={onTriggerStamp}
+            onToggleRadio={onToggleRadio}
+            onSelectPolaroid={onSelectPolaroid}
+          />
 
           <PassportBook
             language={language}
             currentPage={currentPage}
             isSigning={isSigning}
             isInspecting={isInspecting}
+            isValidated={isValidated}
             showHotspots={showHotspots}
+            showDiegeticBadges={showDiegeticBadges}
             segmentsX={device.leafSegmentsX}
             segmentsY={device.leafSegmentsY}
             signatures={signatures}
             onNextPage={onNextPage}
             onPrevPage={onPrevPage}
+            onOpenSigning={onOpenSigning}
+            onToggleInspecting={onToggleInspecting}
             onOpenCrestStory={onOpenCrestStory}
             onReady={onReady}
           />
@@ -209,25 +279,25 @@ export function PassportScene({
           <ContactShadows
             frames={1}
             position={[0, 0.004, 0.25]}
-            opacity={0.4}
-            scale={10}
+            opacity={0.42}
+            scale={10.5}
             blur={1.8}
             far={3.5}
-            color="#24150A"
+            color="#211208"
           />
         </Suspense>
 
-        {/* Touch Isolation Rule: OrbitControls is disabled whenever isSigning is true */}
+        {/* Touch Isolation Rule: OrbitControls is locked whenever isSigning or a Polaroid is zoomed */}
         <OrbitControls
           ref={controlsRef}
           makeDefault
-          enabled={!isSigning}
+          enabled={!isSigning && activePolaroid === null}
           target={[0, 0.06, 0.25]}
           enablePan={false}
           enableDamping
           dampingFactor={0.08}
-          minDistance={2.4}
-          maxDistance={device.isPortrait ? 18 : 9}
+          minDistance={2.3}
+          maxDistance={device.isPortrait ? 18 : 9.2}
           minPolarAngle={0.08}
           maxPolarAngle={isInspecting ? Math.PI * 0.56 : Math.PI * 0.47}
           minAzimuthAngle={isInspecting ? -Math.PI * 0.32 : -Math.PI * 0.45}
