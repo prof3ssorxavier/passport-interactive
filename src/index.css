@@ -2,6 +2,7 @@
 
 @theme {
   --font-serif: "Cormorant Garamond", Georgia, serif;
+  --font-hand: "Caveat", "Cormorant Garamond", cursive;
   --font-sans: "Inter", system-ui, -apple-system, sans-serif;
   --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
 }

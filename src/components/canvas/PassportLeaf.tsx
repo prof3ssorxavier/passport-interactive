@@ -260,8 +260,9 @@ export function PassportLeaf({
             <planeGeometry args={[width - 0.01, height - 0.01]} />
             <meshPhysicalMaterial
               map={backTexture}
-              roughness={0.86}
-              metalness={0.05}
+              roughness={0.94}
+              metalness={0.0}
+              envMapIntensity={0.18}
               alphaMap={alphaVerso}
               transparent
               alphaTest={0.5}
@@ -333,10 +334,11 @@ export function PassportLeaf({
             alphaMap={alphaRecto}
             transparent
             alphaTest={0.5}
-            roughness={PBR.paper.roughness}
-            metalness={PBR.paper.metalness}
-            sheen={0.28}
-            sheenRoughness={0.85}
+            roughness={0.96}
+            metalness={0.0}
+            envMapIntensity={0.18}
+            sheen={0.04}
+            sheenRoughness={0.95}
             sheenColor="#F5EFE0"
             side={THREE.FrontSide}
           />
@@ -352,10 +354,11 @@ export function PassportLeaf({
             alphaMap={alphaVerso}
             transparent
             alphaTest={0.5}
-            roughness={PBR.paper.roughness}
-            metalness={PBR.paper.metalness}
-            sheen={0.28}
-            sheenRoughness={0.85}
+            roughness={0.96}
+            metalness={0.0}
+            envMapIntensity={0.18}
+            sheen={0.04}
+            sheenRoughness={0.95}
             sheenColor="#F5EFE0"
             side={THREE.FrontSide}
           />

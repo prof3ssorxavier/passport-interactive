@@ -3,6 +3,12 @@ import { I18N, type Language } from '@/constants/i18n';
 import { COLORS, PASSPORT_ID } from '@/constants/tokens';
 import type { DualSignatures, PassportTextures } from '@/types/passport';
 import { assetUrl } from '@/utils/assetUrl';
+import {
+  renderFigmaPage01Base,
+  renderFigmaPage02Base,
+  renderFigmaPage03Base,
+  renderFigmaPage04,
+} from '@/utils/figmaVectorPages';
 
 // High-DPI canvas matching exact ISO ID-3 ratio (2.2 / 3.125 = 0.704)
 const TEX_WIDTH = 1280;
@@ -22,7 +28,7 @@ function createCanvas(w = TEX_WIDTH, h = TEX_HEIGHT): [HTMLCanvasElement, Canvas
 function toTexture(canvas: HTMLCanvasElement, isColor = true): THREE.CanvasTexture {
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = isColor ? THREE.SRGBColorSpace : THREE.NoColorSpace;
-  texture.anisotropy = 8;
+  texture.anisotropy = 16;
   texture.needsUpdate = true;
   return texture;
 }
@@ -153,10 +159,81 @@ function drawWarmPaperSubstrate(ctx: CanvasRenderingContext2D, spineOnLeft: bool
 }
 
 /**
- * Builds a razor-sharp 1280×1818 diplomatic burgundy leather cover matching the user's Figma cover
- * (`PASSPORT` + high-res gold coat of arms + `Republic of Tangerines` + gold biometric chip).
+ * Blends a real photographed Poly Haven leather tangent-space normal map with our
+ * debossed/embossed gold-foil & hinge-crease height map for photorealistic passport leather!
  */
-function buildFigmaBurgundyCoverTextures(goldCoatImg: HTMLImageElement | null): {
+function blendLeatherAndFoilNormals(
+  leatherNorImg: HTMLImageElement | null,
+  foilBumpCanvas: HTMLCanvasElement,
+): THREE.CanvasTexture {
+  const w = 768;
+  const h = 1090;
+  const [bumpSmall, bumpSmallCtx] = createCanvas(w, h);
+  bumpSmallCtx.drawImage(foilBumpCanvas, 0, 0, w, h);
+
+  if (!leatherNorImg) {
+    return heightCanvasToNormalTexture(bumpSmall, 2.2);
+  }
+
+  const [outC, outCtx] = createCanvas(w, h);
+  // Tile photographed leather normal map finely across cover (2x3)
+  const tileW = w / 2;
+  const tileH = h / 3;
+  for (let ty = 0; ty < 3; ty += 1) {
+    for (let tx = 0; tx < 2; tx += 1) {
+      outCtx.drawImage(leatherNorImg, tx * tileW, ty * tileH, tileW, tileH);
+    }
+  }
+
+  const leatherData = outCtx.getImageData(0, 0, w, h);
+  const bumpData = bumpSmallCtx.getImageData(0, 0, w, h).data;
+  const dst = leatherData.data;
+
+  const sampleBump = (x: number, y: number): number => {
+    const cx = Math.max(0, Math.min(w - 1, x));
+    const cy = Math.max(0, Math.min(h - 1, y));
+    return (bumpData[(cy * w + cx) * 4] ?? 128) / 255;
+  };
+
+  for (let y = 0; y < h; y += 1) {
+    for (let x = 0; x < w; x += 1) {
+      const idx = (y * w + x) * 4;
+      // Base photographed leather tangent normal
+      const lx = ((dst[idx] ?? 128) / 255) * 2 - 1;
+      const ly = ((dst[idx + 1] ?? 128) / 255) * 2 - 1;
+      const lz = ((dst[idx + 2] ?? 255) / 255) * 2 - 1;
+
+      // Sobel gradient of debossed gold foil & spine hinge groove
+      const dx = (sampleBump(x + 1, y) - sampleBump(x - 1, y)) * 2.4;
+      const dy = (sampleBump(x, y + 1) - sampleBump(x, y - 1)) * 2.4;
+
+      // Reoriented / whiteout normal blend
+      const nx = lx * 0.72 - dx;
+      const ny = ly * 0.72 - dy;
+      const nz = Math.max(0.15, lz);
+      const len = Math.hypot(nx, ny, nz) || 1;
+
+      dst[idx] = Math.round(((nx / len) * 0.5 + 0.5) * 255);
+      dst[idx + 1] = Math.round(((ny / len) * 0.5 + 0.5) * 255);
+      dst[idx + 2] = Math.round(((nz / len) * 0.5 + 0.5) * 255);
+      dst[idx + 3] = 255;
+    }
+  }
+
+  outCtx.putImageData(leatherData, 0, 0);
+  return toTexture(outC, false);
+}
+
+/**
+ * Builds a razor-sharp 1280×1818 diplomatic burgundy leather cover matching the user's Figma cover
+ * (`PASSPORT` + high-res gold coat of arms + `Republic of Tangerines` + gold biometric chip),
+ * backed by real photographed CC0 Poly Haven leather normal & roughness maps.
+ */
+function buildFigmaBurgundyCoverTextures(
+  goldCoatImg: HTMLImageElement | null,
+  leatherNorImg: HTMLImageElement | null,
+  leatherRoughImg: HTMLImageElement | null,
+): {
   coverFront: THREE.CanvasTexture;
   coverMetalness: THREE.CanvasTexture;
   coverRoughness: THREE.CanvasTexture;
@@ -181,50 +258,62 @@ function buildFigmaBurgundyCoverTextures(goldCoatImg: HTMLImageElement | null): 
     TEX_HEIGHT * 0.5,
     TEX_HEIGHT * 0.78,
   );
-  vignette.addColorStop(0, 'rgba(255, 255, 255, 0.04)');
-  vignette.addColorStop(1, 'rgba(20, 4, 8, 0.34)');
+  vignette.addColorStop(0, 'rgba(255, 255, 255, 0.045)');
+  vignette.addColorStop(1, 'rgba(18, 4, 8, 0.36)');
   ctx.fillStyle = vignette;
   ctx.fillRect(0, 0, TEX_WIDTH, TEX_HEIGHT);
 
   const spineCrease = ctx.createLinearGradient(0, 0, 86, 0);
-  spineCrease.addColorStop(0, 'rgba(0,0,0,0.34)');
-  spineCrease.addColorStop(0.45, 'rgba(255,255,255,0.04)');
-  spineCrease.addColorStop(0.72, 'rgba(0,0,0,0.16)');
+  spineCrease.addColorStop(0, 'rgba(0,0,0,0.38)');
+  spineCrease.addColorStop(0.45, 'rgba(255,255,255,0.05)');
+  spineCrease.addColorStop(0.72, 'rgba(0,0,0,0.18)');
   spineCrease.addColorStop(1, 'rgba(0,0,0,0)');
   ctx.fillStyle = spineCrease;
   ctx.fillRect(0, 0, 86, TEX_HEIGHT);
 
-  metalCtx.fillStyle = '#121212';
+  metalCtx.fillStyle = '#0e0e0e';
   metalCtx.fillRect(0, 0, TEX_WIDTH, TEX_HEIGHT);
-  roughCtx.fillStyle = '#c4c4c4';
-  roughCtx.fillRect(0, 0, TEX_WIDTH, TEX_HEIGHT);
+
+  // Tile photographed leather roughness map for authentic matte-satin grain variation
+  if (leatherRoughImg) {
+    const rTileW = TEX_WIDTH / 2;
+    const rTileH = TEX_HEIGHT / 3;
+    for (let ty = 0; ty < 3; ty += 1) {
+      for (let tx = 0; tx < 2; tx += 1) {
+        roughCtx.drawImage(leatherRoughImg, tx * rTileW, ty * rTileH, rTileW, rTileH);
+      }
+    }
+    // Gently lift roughness toward authentic bookbinding leather range (~0.62-0.78)
+    roughCtx.fillStyle = 'rgba(210, 210, 210, 0.32)';
+    roughCtx.fillRect(0, 0, TEX_WIDTH, TEX_HEIGHT);
+  } else {
+    roughCtx.fillStyle = '#c4c4c4';
+    roughCtx.fillRect(0, 0, TEX_WIDTH, TEX_HEIGHT);
+  }
+
   bumpCtx.fillStyle = '#808080';
   bumpCtx.fillRect(0, 0, TEX_WIDTH, TEX_HEIGHT);
-  clearcoatCtx.fillStyle = '#161616';
+  clearcoatCtx.fillStyle = '#181818';
   clearcoatCtx.fillRect(0, 0, TEX_WIDTH, TEX_HEIGHT);
 
+  // Subtle leather tonal variation + debossed spine hinge groove
   let seed = 42069;
   const rand = () => {
     seed = (seed * 1664525 + 1013904223) % 4294967296;
     return seed / 4294967296;
   };
-  for (let i = 0; i < 20000; i += 1) {
+  for (let i = 0; i < 14000; i += 1) {
     const x = rand() * TEX_WIDTH;
     const y = rand() * TEX_HEIGHT;
-    const r = 1.2 + rand() * 2.6;
+    const r = 1.0 + rand() * 2.2;
     const bright = rand() > 0.48;
-    ctx.fillStyle = bright ? 'rgba(255,235,235,0.022)' : 'rgba(18,2,6,0.075)';
+    ctx.fillStyle = bright ? 'rgba(255,235,235,0.024)' : 'rgba(18,2,6,0.068)';
     ctx.beginPath();
     ctx.arc(x, y, r, 0, Math.PI * 2);
     ctx.fill();
-
-    bumpCtx.fillStyle = bright ? 'rgba(225,225,225,0.28)' : 'rgba(35,35,35,0.28)';
-    bumpCtx.beginPath();
-    bumpCtx.arc(x, y, r * 1.15, 0, Math.PI * 2);
-    bumpCtx.fill();
   }
-  bumpCtx.fillStyle = '#383838';
-  bumpCtx.fillRect(50, 0, 12, TEX_HEIGHT);
+  bumpCtx.fillStyle = '#323232';
+  bumpCtx.fillRect(52, 0, 14, TEX_HEIGHT);
 
   const goldGrad = ctx.createLinearGradient(160, 120, TEX_WIDTH - 160, TEX_HEIGHT - 120);
   goldGrad.addColorStop(0, '#FCE595');
@@ -292,19 +381,17 @@ function buildFigmaBurgundyCoverTextures(goldCoatImg: HTMLImageElement | null): 
   };
 
   drawFoil(ctx, goldGrad, 'color');
-  drawFoil(metalCtx, '#bcbbbb', 'metal');
-  drawFoil(roughCtx, '#303030', 'rough');
+  // Calibrated metallic gold foil: metalness 0.85 (#d9d9d9), roughness 0.20 (#333333)
+  drawFoil(metalCtx, '#d9d9d9', 'metal');
+  drawFoil(roughCtx, '#333333', 'rough');
   drawFoil(bumpCtx, '#242424', 'bump');
   drawFoil(clearcoatCtx, '#f5f5f5', 'metal');
-
-  const [, smallBumpCtx] = createCanvas(512, 728);
-  smallBumpCtx.drawImage(bumpCanvas, 0, 0, 512, 728);
 
   return {
     coverFront: toTexture(canvas, true),
     coverMetalness: toTexture(metalCanvas, false),
     coverRoughness: toTexture(roughCanvas, false),
-    coverNormal: heightCanvasToNormalTexture(smallBumpCtx.canvas, 2.0),
+    coverNormal: blendLeatherAndFoilNormals(leatherNorImg, bumpCanvas),
     coverClearcoat: toTexture(clearcoatCanvas, false),
   };
 }
@@ -1250,6 +1337,79 @@ function buildPage3Recto(
   return toTexture(canvas, true);
 }
 
+/**
+ * Draws Marcos's pre-populated fountain-pen calligraphic signature in the left signature slot
+ * (automatically overridden if `public/assets/signature-marcos.png` exists or if Marcos re-signs).
+ */
+function drawMarcosDefaultSignature(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number): void {
+  ctx.save();
+  ctx.globalCompositeOperation = 'multiply';
+  ctx.fillStyle = '#142642';
+  ctx.strokeStyle = '#142642';
+  ctx.font = 'italic 500 72px "Caveat", "Cormorant Garamond", cursive';
+  ctx.textAlign = 'center';
+  ctx.fillText('Marcos Xavier', x + w / 2, y + h * 0.68);
+
+  // Subtle fountain-pen underline flourish
+  ctx.lineWidth = 2.4;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(x + w * 0.18, y + h * 0.8);
+  ctx.quadraticCurveTo(x + w * 0.52, y + h * 0.72, x + w * 0.84, y + h * 0.79);
+  ctx.stroke();
+  ctx.restore();
+}
+
+/**
+ * Draws an official distressed "VALIDADO / VALIDATED" ink stamp on Page 01 once Allison signs
+ * or clicks the physical Wooden Stamp on the desk.
+ */
+function drawValidationStamp(ctx: CanvasRenderingContext2D, language: Language): void {
+  const { label, sublabel } = I18N[language].validationStamp;
+  const w = 360;
+  const h = 152;
+  const [sc, sCtx] = createCanvas(w, h);
+  const ink = '#8C2332';
+
+  sCtx.strokeStyle = ink;
+  sCtx.fillStyle = ink;
+  sCtx.lineWidth = 5;
+  drawRoundedRect(sCtx, 8, 8, w - 16, h - 16, 12);
+  sCtx.stroke();
+  sCtx.lineWidth = 2;
+  drawRoundedRect(sCtx, 18, 18, w - 36, h - 36, 8);
+  sCtx.stroke();
+
+  sCtx.textAlign = 'center';
+  sCtx.font = '700 44px "IBM Plex Mono", "Courier New", monospace';
+  sCtx.fillText(label, w / 2, 78);
+
+  sCtx.font = '600 18px "IBM Plex Mono", "Courier New", monospace';
+  sCtx.fillText(sublabel, w / 2, 116);
+
+  // Subtle rubber-stamp distress grain
+  let seed = 880626;
+  const rand = () => {
+    seed = (seed * 1664525 + 1013904223) % 4294967296;
+    return seed / 4294967296;
+  };
+  sCtx.globalCompositeOperation = 'destination-out';
+  for (let i = 0; i < 900; i += 1) {
+    sCtx.fillStyle = `rgba(0,0,0,${0.2 + rand() * 0.35})`;
+    sCtx.beginPath();
+    sCtx.arc(rand() * w, rand() * h, 0.8 + rand() * 1.8, 0, Math.PI * 2);
+    sCtx.fill();
+  }
+
+  ctx.save();
+  ctx.translate(TEX_WIDTH * 0.78, TEX_HEIGHT * 0.64);
+  ctx.rotate(-0.14);
+  ctx.globalAlpha = 0.84;
+  ctx.globalCompositeOperation = 'multiply';
+  ctx.drawImage(sc, -w / 2, -h / 2);
+  ctx.restore();
+}
+
 export async function createPassportTextures(language: Language): Promise<PassportTextures> {
   const [
     coatImg,
@@ -1260,13 +1420,19 @@ export async function createPassportTextures(language: Language): Promise<Passpo
     sdqStamp,
     profileImg,
     antiguaImg,
+    marcosSigImg,
     customCover,
     customSigPage,
-    customPage1,
-    customPage2Left,
-    customPage2Right,
-    customPage3Left,
-    customPage3Right,
+    tpl01,
+    tpl02,
+    tpl03,
+    tpl04,
+    legacy01,
+    legacy02,
+    legacy03,
+    legacy04,
+    leatherNorImg,
+    leatherRoughImg,
   ] = await Promise.all([
     loadImage(assetUrl('assets/coat-of-arms.svg')),
     loadImage(assetUrl('assets/coat-of-arms-gold.png')),
@@ -1276,74 +1442,51 @@ export async function createPassportTextures(language: Language): Promise<Passpo
     loadImage(assetUrl('assets/stamp-sdq.svg')),
     loadImage(assetUrl('assets/profile-photo.jpg')),
     loadImage(assetUrl('assets/antigua-photo.jpg')),
+    loadImage(assetUrl('assets/signature-marcos.png')),
     loadCustomPage('cover'),
     loadCustomPage('signature-page'),
+    loadCustomPage('01_bio_signature_page'),
+    loadCustomPage('02_guatemala_visa_page'),
+    loadCustomPage('03_santodomingo_visa_page'),
+    loadCustomPage('04_diplomatic_letter_page'),
     loadCustomPage('page-1-biodata'),
     loadCustomPage('page-2-left'),
     loadCustomPage('page-2-right'),
-    loadCustomPage('page-3-left'),
     loadCustomPage('page-3-right'),
+    loadImage(assetUrl('textures/leather/nor.jpg')),
+    loadImage(assetUrl('textures/leather/rough.jpg')),
   ]);
 
-  // Use high-DPI Figma burgundy cover (or user's high-res cover.png if >= 800px wide)
+  const customPage1 = tpl01 ?? legacy01;
+  const customPage2Left = tpl02 ?? legacy02;
+  const customPage2Right = tpl03 ?? legacy03;
+  const customPage3Right = tpl04 ?? legacy04;
+
+  // Use high-DPI Figma burgundy cover backed by real photographed CC0 leather PBR maps
   const { coverFront, coverMetalness, coverRoughness, coverNormal, coverClearcoat } =
     customCover && customCover.naturalWidth >= 800
       ? buildCustomCoverTextures(customCover)
-      : buildFigmaBurgundyCoverTextures(goldCoatImg ?? coatImg);
+      : buildFigmaBurgundyCoverTextures(goldCoatImg ?? coatImg, leatherNorImg, leatherRoughImg);
 
-  // Inside Front Cover: Official Flag endpaper (or custom signature-page.png)
+  // Inside Front Cover: Official Flag endpaper
   const coverInner = customSigPage
     ? customImageToPageTexture(customSigPage, false)
     : buildFlagEndpaper(officialFlagImg ?? flagImg, goldCoatImg);
 
-  // Page 1 Right (Figma Biodata Page) — composite couple photo into transparent slot + live dual signatures!
-  let page1BaseCanvas: HTMLCanvasElement;
+  // Page 01 Right: Native high-DPI vector recreation of `01_bio_signature_page.png`
+  const [page1BaseCanvas, page1BaseCtx] = createCanvas();
   if (customPage1) {
-    const [c, ctx] = createCanvas();
-    drawWarmPaperSubstrate(ctx, true);
-
-    // Draw real couple photo inside Figma's COUPLE PHOTO slot (x: 9.4%..36.8%, y: 12.2%..37.7%)
-    if (profileImg) {
-      const px = Math.round(TEX_WIDTH * 0.098);
-      const py = Math.round(TEX_HEIGHT * 0.125);
-      const pw = Math.round(TEX_WIDTH * 0.266);
-      const ph = Math.round(TEX_HEIGHT * 0.249);
-      const srcW = profileImg.naturalWidth;
-      const srcH = profileImg.naturalHeight;
-      const targetAspect = pw / ph;
-      const cropW = Math.min(srcW, srcH * targetAspect);
-      const cropH = Math.min(srcH, cropW / targetAspect);
-      const cropX = (srcW - cropW) / 2;
-      const cropY = Math.min(srcH - cropH, srcH * 0.25);
-
-      ctx.save();
-      ctx.beginPath();
-      ctx.rect(px, py, pw, ph);
-      ctx.clip();
-      ctx.drawImage(profileImg, cropX, cropY, cropW, cropH, px, py, pw, ph);
-      ctx.restore();
-    }
-
-    // Multiply Figma biodata page on top so its borders, typography, and watercolor crest blend cleanly
-    ctx.save();
-    ctx.globalCompositeOperation = 'multiply';
-    ctx.drawImage(customPage1, 0, 0, TEX_WIDTH, TEX_HEIGHT);
-    ctx.restore();
-    page1BaseCanvas = c;
+    renderFigmaPage01Base(page1BaseCtx, TEX_WIDTH, TEX_HEIGHT, profileImg, colorCoatImg ?? coatImg);
   } else {
-    const [c, ctx] = createCanvas();
     const built = buildRealBiodataPage(flagImg, coatImg, profileImg, language);
-    ctx.drawImage(built.image as HTMLCanvasElement, 0, 0);
+    page1BaseCtx.drawImage(built.image as HTMLCanvasElement, 0, 0);
     built.dispose();
-    page1BaseCanvas = c;
   }
 
   const [page1LiveCanvas, page1LiveCtx] = createCanvas();
-  page1LiveCtx.drawImage(page1BaseCanvas, 0, 0);
   const page1Recto = toTexture(page1LiveCanvas, true);
 
-  // Live Dual Signatures composite side-by-side inside Figma's HOLDERS' SIGNATURES box!
-  const setDualSignatures = async (sigs: DualSignatures): Promise<void> => {
+  const renderPage1Live = async (sigs: DualSignatures, isValidated: boolean): Promise<void> => {
     page1LiveCtx.clearRect(0, 0, TEX_WIDTH, TEX_HEIGHT);
     page1LiveCtx.drawImage(page1BaseCanvas, 0, 0);
 
@@ -1351,6 +1494,7 @@ export async function createPassportTextures(language: Language): Promise<Passpo
     const sigH = Math.round(TEX_HEIGHT * 0.106);
     const halfW = Math.round(TEX_WIDTH * 0.37);
 
+    // Left Slot: Marcos (custom signed > signature-marcos.png > default fountain-pen calligraphy)
     if (sigs.marcos) {
       const mImg = await loadImage(sigs.marcos);
       if (mImg) {
@@ -1359,8 +1503,16 @@ export async function createPassportTextures(language: Language): Promise<Passpo
         page1LiveCtx.drawImage(mImg, Math.round(TEX_WIDTH * 0.11), sigTop, halfW, sigH);
         page1LiveCtx.restore();
       }
+    } else if (marcosSigImg) {
+      page1LiveCtx.save();
+      page1LiveCtx.globalCompositeOperation = 'multiply';
+      page1LiveCtx.drawImage(marcosSigImg, Math.round(TEX_WIDTH * 0.11), sigTop, halfW, sigH);
+      page1LiveCtx.restore();
+    } else {
+      drawMarcosDefaultSignature(page1LiveCtx, Math.round(TEX_WIDTH * 0.11), sigTop, halfW, sigH);
     }
 
+    // Right Slot: Allison's live signature_pad stroke
     if (sigs.allison) {
       const aImg = await loadImage(sigs.allison);
       if (aImg) {
@@ -1371,51 +1523,31 @@ export async function createPassportTextures(language: Language): Promise<Passpo
       }
     }
 
+    // Official VALIDADO / VALIDATED seal when validated
+    if (isValidated) {
+      drawValidationStamp(page1LiveCtx, language);
+    }
+
     page1Recto.needsUpdate = true;
   };
 
-  // Page 2 Left (Figma Page 02 — Volcán de Agua / Antigua Guatemala + real photo + dual IGM stamps!)
+  // Initial render with Marcos pre-populated
+  await renderPage1Live({ marcos: null, allison: null }, false);
+
+  // Page 02 Left: Native high-DPI vector recreation of `02_guatemala_visa_page.png` + preserved Guatemala IGM stamps
   let page1Verso: THREE.CanvasTexture;
   if (customPage2Left) {
     const [c, ctx] = createCanvas();
-    drawWarmPaperSubstrate(ctx, false);
+    renderFigmaPage02Base(ctx, TEX_WIDTH, TEX_HEIGHT, antiguaImg);
 
-    // Composite Antigua couple photo cleanly into Figma's ANTIGUA GUATEMALA MEMORY PHOTO SLOT
-    if (antiguaImg) {
-      const ax = Math.round(TEX_WIDTH * 0.112);
-      const ay = Math.round(TEX_HEIGHT * 0.12);
-      const aw = Math.round(TEX_WIDTH * 0.402);
-      const ah = Math.round(TEX_HEIGHT * 0.289);
-      const srcW = antiguaImg.naturalWidth;
-      const srcH = antiguaImg.naturalHeight;
-      const targetAspect = aw / ah;
-      const cropW = Math.min(srcW, srcH * targetAspect);
-      const cropH = Math.min(srcH, cropW / targetAspect);
-      const cropX = (srcW - cropW) / 2;
-      const cropY = Math.min(srcH - cropH, srcH * 0.16);
-
-      ctx.save();
-      ctx.beginPath();
-      ctx.rect(ax, ay, aw, ah);
-      ctx.clip();
-      ctx.drawImage(antiguaImg, cropX, cropY, cropW, cropH, ax, ay, aw, ah);
-      ctx.restore();
-    }
-
-    // Multiply Figma page 02 artwork cleanly over paper & photo
-    ctx.save();
-    ctx.globalCompositeOperation = 'multiply';
-    ctx.drawImage(customPage2Left, 0, 0, TEX_WIDTH, TEX_HEIGHT);
-    ctx.restore();
-
-    // Stamp BOTH authentic distressed Guatemalan IGM stamps (scaled to fit Figma's stamp slot!)
+    // Preserved Guatemala IGM stamps aligned cleanly inside the right stamp slot
     ctx.save();
     ctx.translate(TEX_WIDTH * 0.72, TEX_HEIGHT * 0.21);
-    ctx.scale(0.54, 0.54);
+    ctx.scale(0.52, 0.52);
     drawGuatemalaIgmStamp(ctx, {
       cx: 0,
       cy: 0,
-      angle: -0.08,
+      angle: -0.07,
       inkColor: '#634375',
       dateText: '- 17 OCT 2026',
       officerName: 'MARCOS DA SILVA XAVIER',
@@ -1424,8 +1556,8 @@ export async function createPassportTextures(language: Language): Promise<Passpo
     ctx.restore();
 
     ctx.save();
-    ctx.translate(TEX_WIDTH * 0.73, TEX_HEIGHT * 0.36);
-    ctx.scale(0.54, 0.54);
+    ctx.translate(TEX_WIDTH * 0.73, TEX_HEIGHT * 0.35);
+    ctx.scale(0.52, 0.52);
     drawGuatemalaIgmStamp(ctx, {
       cx: 0,
       cy: 0,
@@ -1442,24 +1574,24 @@ export async function createPassportTextures(language: Language): Promise<Passpo
     page1Verso = buildPage1Verso(flagImg, coatImg, antiguaImg, language);
   }
 
-  // Page 2 Right (Figma Page 03 — Santo Domingo Nuevo Hogar + subtle SDQ seal)
+  // Page 03 Right: Native high-DPI vector recreation of `03_santodomingo_visa_page.png`
   let page2Recto: THREE.CanvasTexture;
   if (customPage2Right) {
     const [c, ctx] = createCanvas();
-    drawWarmPaperSubstrate(ctx, true);
-    ctx.save();
-    ctx.globalCompositeOperation = 'multiply';
-    ctx.drawImage(customPage2Right, 0, 0, TEX_WIDTH, TEX_HEIGHT);
-    if (sdqStamp) {
-      ctx.translate(TEX_WIDTH * 0.68, TEX_HEIGHT * 0.24);
-      ctx.rotate(0.08);
-      ctx.globalAlpha = 0.72;
-      ctx.drawImage(sdqStamp, -190, -190, 380, 380);
-    }
-    ctx.restore();
+    renderFigmaPage03Base(ctx, TEX_WIDTH, TEX_HEIGHT, sdqStamp);
     page2Recto = toTexture(c, true);
   } else {
     page2Recto = buildPage2Recto(flagImg, coatImg);
+  }
+
+  // Page 04 Right: Native high-DPI vector recreation of `04_diplomatic_letter_page.png`
+  let page3Recto: THREE.CanvasTexture;
+  if (customPage3Right) {
+    const [c, ctx] = createCanvas();
+    renderFigmaPage04(ctx, TEX_WIDTH, TEX_HEIGHT, colorCoatImg ?? coatImg, language);
+    page3Recto = toTexture(c, true);
+  } else {
+    page3Recto = buildPage3Recto(flagImg, coatImg, sdqStamp, language);
   }
 
   return {
@@ -1475,13 +1607,9 @@ export async function createPassportTextures(language: Language): Promise<Passpo
     page1Recto,
     page1Verso,
     page2Recto,
-    page2Verso: customPage3Left
-      ? customImageToPageTexture(customPage3Left, false)
-      : buildFullColorCrestPage(colorCoatImg),
-    page3Recto: customPage3Right
-      ? customImageToPageTexture(customPage3Right, true)
-      : buildPage3Recto(flagImg, coatImg, sdqStamp, language),
-    setDualSignatures,
+    page2Verso: buildFullColorCrestPage(colorCoatImg),
+    page3Recto,
+    setDualSignatures: renderPage1Live,
   };
 }
 

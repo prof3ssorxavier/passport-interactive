@@ -1,6 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { DualSignatures, PageIndex } from '@/types/passport';
-import { playCoverFlipSound, playPageFlipSound } from '@/utils/sound';
+import {
+  playCoverFlipSound,
+  playPageFlipSound,
+  playStampSound,
+  setTangerinaPlaying,
+} from '@/utils/sound';
 
 const MIN_PAGE: PageIndex = 0;
 const MAX_PAGE: PageIndex = 3;
@@ -9,10 +14,22 @@ export interface UsePassportStateReturn {
   readonly currentPage: PageIndex;
   readonly isSigning: boolean;
   readonly isInspecting: boolean;
+  readonly isValidated: boolean;
+  readonly isRadioPlaying: boolean;
+  readonly activePolaroid: 1 | 2 | null;
+  readonly stampPressCount: number;
+  readonly stampShakeCount: number;
+  readonly stampBlockedNotice: boolean;
+  readonly hasInteracted: boolean;
   readonly signatures: DualSignatures;
   readonly setIsSigning: (signing: boolean) => void;
   readonly setIsInspecting: (inspecting: boolean) => void;
+  readonly setActivePolaroid: (id: 1 | 2 | null) => void;
   readonly setSignatures: (sigs: DualSignatures) => void;
+  readonly clearAllisonSignature: () => void;
+  readonly confirmSignatureAndStamp: (sigs: DualSignatures) => void;
+  readonly triggerWoodenStamp: () => void;
+  readonly toggleRadio: () => void;
   readonly goToPage: (page: PageIndex) => void;
   readonly nextPage: () => void;
   readonly prevPage: () => void;
@@ -33,22 +50,40 @@ export function usePassportState(): UsePassportStateReturn {
   const [currentPage, setCurrentPage] = useState<PageIndex>(0);
   const [isSigning, setIsSigning] = useState<boolean>(false);
   const [isInspecting, setIsInspecting] = useState<boolean>(false);
+  const [isValidated, setIsValidated] = useState<boolean>(false);
+  const [isRadioPlaying, setIsRadioPlaying] = useState<boolean>(false);
+  const [activePolaroid, setActivePolaroidState] = useState<1 | 2 | null>(null);
+  const [stampPressCount, setStampPressCount] = useState<number>(0);
+  const [stampShakeCount, setStampShakeCount] = useState<number>(0);
+  const [stampBlockedNotice, setStampBlockedNotice] = useState<boolean>(false);
+  const [hasInteracted, setHasInteracted] = useState<boolean>(false);
   const [signatures, setSignatures] = useState<DualSignatures>({
     marcos: null,
     allison: null,
   });
 
-  const goToPage = useCallback((page: PageIndex) => {
-    setCurrentPage((prev) => {
-      triggerTurnSound(prev, page);
-      return page;
-    });
-    if (page !== 1) {
-      setIsSigning(false);
-    }
+  const markInteracted = useCallback(() => {
+    setHasInteracted(true);
   }, []);
 
+  const goToPage = useCallback(
+    (page: PageIndex) => {
+      markInteracted();
+      setActivePolaroidState(null);
+      setCurrentPage((prev) => {
+        triggerTurnSound(prev, page);
+        return page;
+      });
+      if (page !== 1) {
+        setIsSigning(false);
+      }
+    },
+    [markInteracted],
+  );
+
   const nextPage = useCallback(() => {
+    markInteracted();
+    setActivePolaroidState(null);
     setCurrentPage((prev) => {
       const next = Math.min(MAX_PAGE, prev + 1) as PageIndex;
       triggerTurnSound(prev, next);
@@ -57,9 +92,11 @@ export function usePassportState(): UsePassportStateReturn {
       }
       return next;
     });
-  }, []);
+  }, [markInteracted]);
 
   const prevPage = useCallback(() => {
+    markInteracted();
+    setActivePolaroidState(null);
     setCurrentPage((prev) => {
       const next = Math.max(MIN_PAGE, prev - 1) as PageIndex;
       triggerTurnSound(prev, next);
@@ -68,11 +105,90 @@ export function usePassportState(): UsePassportStateReturn {
       }
       return next;
     });
-  }, []);
+  }, [markInteracted]);
+
+  const clearAllisonSignature = useCallback(() => {
+    markInteracted();
+    setSignatures((prev) => ({ marcos: prev.marcos, allison: null }));
+    setIsValidated(false);
+  }, [markInteracted]);
+
+  const triggerWoodenStamp = useCallback(() => {
+    markInteracted();
+    setActivePolaroidState(null);
+    // Gate the wooden stamp: only allowed once Allison has signed Page 01
+    if (!signatures.allison) {
+      setStampShakeCount((c) => c + 1);
+      setStampBlockedNotice(true);
+      window.setTimeout(() => {
+        setStampBlockedNotice(false);
+      }, 2800);
+      return;
+    }
+    setCurrentPage((prev) => (prev === 0 ? 1 : prev));
+    const delayBeforeStamp = isInspecting ? 460 : 0;
+    if (isInspecting) {
+      setIsInspecting(false);
+    }
+    window.setTimeout(() => {
+      setStampPressCount((c) => c + 1);
+      window.setTimeout(() => {
+        playStampSound();
+        setIsValidated(true);
+      }, 320);
+    }, delayBeforeStamp);
+  }, [markInteracted, signatures.allison, isInspecting]);
+
+  const confirmSignatureAndStamp = useCallback(
+    (sigs: DualSignatures) => {
+      markInteracted();
+      setSignatures(sigs);
+      setIsSigning(false);
+      if (sigs.allison) {
+        setStampBlockedNotice(false);
+        // If passport is lifted in Inspect mode, gently lower it onto the desk before stamping
+        const delayBeforeStamp = isInspecting ? 460 : 0;
+        if (isInspecting) {
+          setIsInspecting(false);
+        }
+        window.setTimeout(() => {
+          setStampPressCount((c) => c + 1);
+          window.setTimeout(() => {
+            playStampSound();
+            setIsValidated(true);
+          }, 320);
+        }, delayBeforeStamp);
+      } else {
+        setIsValidated(false);
+      }
+    },
+    [markInteracted, isInspecting],
+  );
+
+  const toggleRadio = useCallback(() => {
+    markInteracted();
+    setIsRadioPlaying((prev) => {
+      const next = !prev;
+      setTangerinaPlaying(next);
+      return next;
+    });
+  }, [markInteracted]);
+
+  const setActivePolaroid = useCallback(
+    (id: 1 | 2 | null) => {
+      markInteracted();
+      setActivePolaroidState(id);
+    },
+    [markInteracted],
+  );
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
       if (isSigning) return;
+      if (event.key === 'Escape' && activePolaroid !== null) {
+        setActivePolaroidState(null);
+        return;
+      }
       if (event.key === 'ArrowRight') {
         nextPage();
       } else if (event.key === 'ArrowLeft') {
@@ -82,16 +198,42 @@ export function usePassportState(): UsePassportStateReturn {
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isSigning, nextPage, prevPage]);
+  }, [isSigning, activePolaroid, nextPage, prevPage]);
+
+  useEffect(() => {
+    return () => {
+      setTangerinaPlaying(false);
+    };
+  }, []);
 
   return {
     currentPage,
     isSigning,
     isInspecting,
+    isValidated,
+    isRadioPlaying,
+    activePolaroid,
+    stampPressCount,
+    stampShakeCount,
+    stampBlockedNotice,
+    hasInteracted,
     signatures,
-    setIsSigning,
-    setIsInspecting,
+    setIsSigning: (signing: boolean) => {
+      markInteracted();
+      setActivePolaroidState(null);
+      setIsSigning(signing);
+    },
+    setIsInspecting: (inspecting: boolean) => {
+      markInteracted();
+      setActivePolaroidState(null);
+      setIsInspecting(inspecting);
+    },
+    setActivePolaroid,
     setSignatures,
+    clearAllisonSignature,
+    confirmSignatureAndStamp,
+    triggerWoodenStamp,
+    toggleRadio,
     goToPage,
     nextPage,
     prevPage,

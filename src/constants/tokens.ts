@@ -44,8 +44,8 @@ export const COLORS = {
   leatherNavyDark: '#3E101A',
   foilGold: '#D4AF37',
   foilGoldHighlight: '#F5DF89',
-  paperCream: '#EFE9DC',
-  paperWarmEdge: '#E0D7C3',
+  paperCream: '#F7F3E8',
+  paperWarmEdge: '#E8E0CE',
   tangerine: '#E86F2C',
   inkPrimary: '#0E1A2B',
   inkMuted: '#4A596E',
@@ -60,8 +60,8 @@ export const PBR = {
     bumpScale: 0.012,
   },
   goldFoil: {
-    roughness: 0.24,
-    metalness: 0.88,
+    roughness: 0.2,
+    metalness: 0.85,
   },
   paper: {
     roughness: 0.96,
