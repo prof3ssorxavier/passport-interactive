@@ -67,6 +67,7 @@ export function App() {
         showDiegeticBadges={hasEntered && storyTopic === null && activePolaroid === null}
         device={device}
         signatures={signatures}
+        onGoToPage={goToPage}
         onNextPage={nextPage}
         onPrevPage={prevPage}
         onOpenSigning={() => setIsSigning(true)}
