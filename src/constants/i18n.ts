@@ -30,6 +30,7 @@ export interface Translations {
   readonly crestStoryButton: string;
   readonly prevButton: string;
   readonly nextButton: string;
+  readonly closePassportButton: string;
   readonly pages: readonly PageTranslation[];
   readonly hotspotColibri: string;
   readonly hotspotTangerine: string;
@@ -125,6 +126,7 @@ export const I18N: Record<Language, Translations> = {
     crestStoryButton: 'Brasão',
     prevButton: 'Anterior',
     nextButton: 'Próxima',
+    closePassportButton: 'Fechar passaporte',
     pages: [
       {
         index: 0,
@@ -178,13 +180,13 @@ export const I18N: Record<Language, Translations> = {
         ],
       },
       {
-        caption: 'Arco de Santa Catalina',
-        date: 'Outubro 2026',
+        caption: 'Onde o tempo para',
+        date: 'Nosso beijo',
         backNote: [
-          'Antigua Guatemala, onde o tempo',
-          'parou sob o Volcán de Agua.',
-          'O começo oficial da nossa',
-          'República das Tangerinas.',
+          'Em qualquer lugar do mundo,',
+          'basta fechar os olhos e te beijar',
+          'para ter certeza de que encontrei',
+          'o meu lar na República das Tangerinas.',
         ],
       },
     ],
@@ -275,6 +277,7 @@ export const I18N: Record<Language, Translations> = {
     crestStoryButton: 'Escudo',
     prevButton: 'Anterior',
     nextButton: 'Siguiente',
+    closePassportButton: 'Cerrar pasaporte',
     pages: [
       {
         index: 0,
@@ -328,13 +331,13 @@ export const I18N: Record<Language, Translations> = {
         ],
       },
       {
-        caption: 'Arco de Santa Catalina',
-        date: 'Octubre 2026',
+        caption: 'Donde el tiempo se detiene',
+        date: 'Nuestro beso',
         backNote: [
-          'Antigua Guatemala, donde el tiempo',
-          'se detuvo bajo el Volcán de Agua.',
-          'El comienzo oficial de nuestra',
-          'República de las Tangerinas.',
+          'En cualquier lugar del mundo,',
+          'basta cerrar los ojos y besarte',
+          'para saber que encontré mi hogar',
+          'en la República de las Tangerinas.',
         ],
       },
     ],

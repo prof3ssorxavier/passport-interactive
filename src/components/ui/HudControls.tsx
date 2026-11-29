@@ -165,15 +165,25 @@ export function HudControls({
               })}
             </div>
 
-            <button
-              type="button"
-              onClick={onNextPage}
-              disabled={!canGoNext}
-              aria-label={t.nextButton}
-              className="min-h-[40px] min-w-[36px] font-serif text-base text-[#F4EFE6]/55 transition hover:text-[#D4AF37] disabled:opacity-20 disabled:cursor-not-allowed cursor-pointer"
-            >
-              →
-            </button>
+            {canGoNext ? (
+              <button
+                type="button"
+                onClick={onNextPage}
+                aria-label={t.nextButton}
+                className="min-h-[40px] min-w-[36px] font-serif text-base text-[#F4EFE6]/55 transition hover:text-[#D4AF37] cursor-pointer"
+              >
+                →
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => onGoToPage(0)}
+                aria-label={t.closePassportButton}
+                className="min-h-[36px] rounded-full border border-[#D4AF37]/45 bg-[#1B1612]/65 px-3.5 py-1 font-serif text-xs sm:text-sm italic text-[#F4EFE6]/90 backdrop-blur-sm transition hover:border-[#D4AF37] hover:text-[#D4AF37] cursor-pointer"
+              >
+                {t.closePassportButton} ↺
+              </button>
+            )}
           </div>
         ) : null}
 

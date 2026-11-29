@@ -23,6 +23,7 @@ export interface PassportSceneProps {
   readonly showDiegeticBadges: boolean;
   readonly device: DeviceProfile;
   readonly signatures: DualSignatures;
+  readonly onGoToPage: (page: PageIndex) => void;
   readonly onNextPage: () => void;
   readonly onPrevPage: () => void;
   readonly onOpenSigning: () => void;
@@ -161,6 +162,7 @@ export function PassportScene({
   showDiegeticBadges,
   device,
   signatures,
+  onGoToPage,
   onNextPage,
   onPrevPage,
   onOpenSigning,
@@ -173,11 +175,74 @@ export function PassportScene({
 }: PassportSceneProps) {
   const userInteractingRef = useRef(false);
   const controlsRef = useRef<OrbitControlsImpl | null>(null);
+  const touchSwipeRef = useRef<{
+    startX: number;
+    startY: number;
+    startTime: number;
+    isMultiTouch: boolean;
+  } | null>(null);
+
+  const handleTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
+    if (!device.isMobile || isSigning || activePolaroid !== null) return;
+    if (e.touches.length > 1) {
+      if (touchSwipeRef.current) {
+        touchSwipeRef.current.isMultiTouch = true;
+      }
+      return;
+    }
+    const touch = e.touches[0];
+    if (!touch) return;
+    touchSwipeRef.current = {
+      startX: touch.clientX,
+      startY: touch.clientY,
+      startTime: performance.now(),
+      isMultiTouch: false,
+    };
+  };
+
+  const handleTouchMove = (e: React.TouchEvent<HTMLDivElement>) => {
+    if (e.touches.length > 1 && touchSwipeRef.current) {
+      touchSwipeRef.current.isMultiTouch = true;
+    }
+  };
+
+  const handleTouchEnd = (e: React.TouchEvent<HTMLDivElement>) => {
+    const start = touchSwipeRef.current;
+    touchSwipeRef.current = null;
+    if (!start || start.isMultiTouch || !device.isMobile || isSigning || activePolaroid !== null) {
+      return;
+    }
+    const touch = e.changedTouches[0];
+    if (!touch) return;
+
+    const dx = touch.clientX - start.startX;
+    const dy = touch.clientY - start.startY;
+    const dt = performance.now() - start.startTime;
+
+    if (dt > 900 || Math.abs(dx) < 45 || Math.abs(dx) < Math.abs(dy) * 1.25) {
+      return;
+    }
+
+    if (dx < 0) {
+      if (currentPage < 3) {
+        onNextPage();
+      } else {
+        onGoToPage(0);
+      }
+    } else if (currentPage > 0) {
+      onPrevPage();
+    }
+  };
 
   const initialCam = getResponsiveCamPos(DESK_CAM_CLOSED, DESK_TARGET, device.aspect, false, false);
 
   return (
-    <div className="h-full w-full">
+    <div
+      className="h-full w-full touch-none"
+      onTouchStart={handleTouchStart}
+      onTouchMove={handleTouchMove}
+      onTouchEnd={handleTouchEnd}
+    >
       <Canvas
         shadows
         dpr={[device.dpr[0], device.dpr[1]]}
@@ -303,7 +368,7 @@ export function PassportScene({
           minAzimuthAngle={isInspecting ? -Math.PI * 0.32 : -Math.PI * 0.45}
           maxAzimuthAngle={isInspecting ? Math.PI * 0.32 : Math.PI * 0.45}
           touches={{
-            ONE: THREE.TOUCH.ROTATE,
+            ONE: device.isMobile ? undefined : THREE.TOUCH.ROTATE,
             TWO: THREE.TOUCH.DOLLY_ROTATE,
           }}
           onStart={() => {

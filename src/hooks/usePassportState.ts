@@ -9,6 +9,49 @@ import {
 
 const MIN_PAGE: PageIndex = 0;
 const MAX_PAGE: PageIndex = 3;
+const SIGNATURE_STORAGE_KEY = 'passport-interactive:signature:v1';
+
+interface PersistedSignatureState {
+  readonly signatures: DualSignatures;
+  readonly isValidated: boolean;
+}
+
+function loadPersistedSignatureState(): PersistedSignatureState {
+  const empty: PersistedSignatureState = {
+    signatures: { marcos: null, allison: null },
+    isValidated: false,
+  };
+  if (typeof window === 'undefined') return empty;
+  try {
+    const raw = window.localStorage.getItem(SIGNATURE_STORAGE_KEY);
+    if (!raw) return empty;
+    const parsed = JSON.parse(raw) as Partial<PersistedSignatureState>;
+    const marcos =
+      typeof parsed.signatures?.marcos === 'string' ? parsed.signatures.marcos : null;
+    const allison =
+      typeof parsed.signatures?.allison === 'string' ? parsed.signatures.allison : null;
+    const isValidated = Boolean(parsed.isValidated && allison);
+    return {
+      signatures: { marcos, allison },
+      isValidated,
+    };
+  } catch {
+    return empty;
+  }
+}
+
+function savePersistedSignatureState(state: PersistedSignatureState): void {
+  if (typeof window === 'undefined') return;
+  try {
+    if (!state.signatures.allison && !state.signatures.marcos) {
+      window.localStorage.removeItem(SIGNATURE_STORAGE_KEY);
+      return;
+    }
+    window.localStorage.setItem(SIGNATURE_STORAGE_KEY, JSON.stringify(state));
+  } catch {
+    // Ignore storage quota or private-mode errors
+  }
+}
 
 export interface UsePassportStateReturn {
   readonly currentPage: PageIndex;
@@ -47,20 +90,24 @@ function triggerTurnSound(from: PageIndex, to: PageIndex): void {
 }
 
 export function usePassportState(): UsePassportStateReturn {
+  const [initialPersisted] = useState<PersistedSignatureState>(() =>
+    loadPersistedSignatureState(),
+  );
   const [currentPage, setCurrentPage] = useState<PageIndex>(0);
   const [isSigning, setIsSigning] = useState<boolean>(false);
   const [isInspecting, setIsInspecting] = useState<boolean>(false);
-  const [isValidated, setIsValidated] = useState<boolean>(false);
+  const [isValidated, setIsValidated] = useState<boolean>(initialPersisted.isValidated);
   const [isRadioPlaying, setIsRadioPlaying] = useState<boolean>(false);
   const [activePolaroid, setActivePolaroidState] = useState<1 | 2 | null>(null);
   const [stampPressCount, setStampPressCount] = useState<number>(0);
   const [stampShakeCount, setStampShakeCount] = useState<number>(0);
   const [stampBlockedNotice, setStampBlockedNotice] = useState<boolean>(false);
   const [hasInteracted, setHasInteracted] = useState<boolean>(false);
-  const [signatures, setSignatures] = useState<DualSignatures>({
-    marcos: null,
-    allison: null,
-  });
+  const [signatures, setSignatures] = useState<DualSignatures>(initialPersisted.signatures);
+
+  useEffect(() => {
+    savePersistedSignatureState({ signatures, isValidated });
+  }, [signatures, isValidated]);
 
   const markInteracted = useCallback(() => {
     setHasInteracted(true);
